@@ -1,0 +1,15 @@
+[package]
+name = "tailbox-core"
+description = "Tailbox: Domain types, AppState, Action, pure reduce(), ports (traits) and feature flags. Depends on no other internal crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+
+[lints]
+workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "tailbox-auth"
+description = "Tailbox: Password and OAuth2 authentication, token refresh and secret stores."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

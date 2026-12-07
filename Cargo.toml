@@ -1,0 +1,107 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/tailbox-core",
+    "crates/tailbox-mime",
+    "crates/tailbox-store",
+    "crates/tailbox-auth",
+    "crates/tailbox-sync",
+    "crates/tailbox",
+    "xtask",
+]
+# The GTK app is NOT a default member, so `cargo test` / `cargo clippy` work on
+# machines without GTK4/libadwaita dev packages. Build it with `-p tailbox`.
+default-members = [
+    "crates/tailbox-core",
+    "crates/tailbox-mime",
+    "crates/tailbox-store",
+    "crates/tailbox-auth",
+    "crates/tailbox-sync",
+    "xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/foxfactory/tailbox"
+authors = ["Tailbox contributors"]
+
+# Versions are the ones DESIGN.md §3 chose. Crates opt in with `dep.workspace = true`
+# as their milestone needs them; unused entries here cost nothing.
+[workspace.dependencies]
+# internal
+tailbox-core = { path = "crates/tailbox-core" }
+tailbox-mime = { path = "crates/tailbox-mime" }
+tailbox-store = { path = "crates/tailbox-store" }
+tailbox-auth = { path = "crates/tailbox-auth" }
+tailbox-sync = { path = "crates/tailbox-sync" }
+# UI
+gtk4 = { version = "0.11", features = ["v4_14"] }
+libadwaita = { version = "0.9", features = ["v1_5"] }
+webkit6 = "0.6"
+# async
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "time", "sync", "io-util", "net"] }
+async-channel = "2.5"
+# protocols
+async-imap = "0.12"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls", "builder", "smtp-transport"] }
+rustls = "0.23"
+rustls-platform-verifier = "0.7"
+# mime
+mail-parser = "1.0"
+mail-builder = "2.0"
+html2text = "0.17"
+ammonia = "4.2"
+# storage
+rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite_migration = "2.9"
+# auth
+oo7 = "0.7"
+oauth2 = "5.0"
+# misc
+serde = { version = "1.0", features = ["derive"] }
+toml = "1.2"
+directories = "6.0"
+thiserror = "2.0"
+anyhow = "1.0"
+tracing = "0.1"
+# dev
+proptest = "1.12"
+insta = "1.49"
+criterion = "0.8"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+# Dependencies are pre-declared here for later milestones (see comment above).
+[workspace.lints.cargo]
+unused_workspace_dependencies = "allow"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# pedantic lints we deliberately relax
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+# a few extras worth having
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+opt-level = 3
+
+[profile.dev]
+debug = "line-tables-only"

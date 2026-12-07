@@ -1,0 +1,24 @@
+[package]
+name = "tailbox"
+description = "Tailbox: GTK4/libadwaita application"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+tailbox-core.workspace = true
+tailbox-mime.workspace = true
+tailbox-store.workspace = true
+tailbox-auth.workspace = true
+tailbox-sync.workspace = true
+gtk4.workspace = true
+libadwaita.workspace = true
+
+[build-dependencies]
+glib-build-tools = "0.22"
+
+[lints]
+workspace = true
