@@ -1,0 +1,102 @@
+# Architecture
+
+> This document is a condensed form of section 2 of [DESIGN.md](DESIGN.md). **It must be kept up to date**: any change to crate boundaries, threading, storage layout or the sync/auth flow updates this file in the same pull request (and, for a changed decision, a new or superseded ADR).
+
+## Style
+
+Hexagonal core with unidirectional data flow.
+
+```
+ +------------------------- tailbox (GTK binary) -------------------------+
+ |  Widgets (Blueprint .blp) <-- ViewModels <-- Store<AppState> snapshot  |
+ |        | user intent                                  ^               |
+ |        +-----------> Action --> reduce() (pure) ------+               |
+ |                                    | Effects                          |
+ +------------------------------------+----------------------------------+
+                                      v  async-channel
+ +----------------- runtime thread (tokio) -----------------------------+
+ |  EffectRunner -> AccountActor (one per account) -> SyncEngine        |
+ |                     |            |                    |              |
+ |             ImapPort|    SmtpPort|      MailRepository / SearchIndex |
+ |                     v            v                    v              |
+ |            async-imap+rustls   lettre         rusqlite + FTS5        |
+ |        AuthProvider (password | OAuth2) - SecretStore (oo7)          |
+ +----------------------------------------------------------------------+
+```
+
+- **Pure core.** `reduce(state, action) -> (state, Vec<Effect>)` is a pure function; all domain logic is GUI-free and IO-free.
+- **Ports and adapters.** IMAP, SMTP, storage, secrets, clock and browser launch are traits in `tailbox-core`. Real adapters live in outer crates; tests use in-memory fakes.
+- **Threading.** GTK owns the main thread. One tokio multi-thread runtime runs on a background thread. They communicate only through `async-channel` (`Effect` down, `Event` up, which becomes an `Action`). No GTK objects cross threads.
+- **Thin UI.** Widgets bind to view-model properties (`glib::Properties`) and forward intents. View-models map `AppState` to display data and are unit-tested without a display.
+
+## Crate map and dependency rule
+
+| Crate | Responsibility |
+|---|---|
+| `tailbox-core` | domain types, `AppState`, `Action`, `reduce()`, ports (traits), feature flags, config model, query parser, `testing` fakes (feature `test-fakes`) |
+| `tailbox-mime` | parse (`mail-parser`), html to text (`html2text`), sanitize (`ammonia`), compose (`mail-builder`) |
+| `tailbox-store` | SQLite schema and migrations, `MailRepository`, `SearchIndex` (FTS5), body LRU cache |
+| `tailbox-auth` | password auth, OAuth2 (PKCE + loopback), token refresh, `SecretStore` implementations |
+| `tailbox-sync` | `AccountActor`, `SyncEngine`, op queue, IMAP/SMTP adapters, autodiscovery |
+| `tailbox` | GTK4/libadwaita app: widgets, view-models, motion, effect runner |
+| `xtask` | `cargo xtask` automation (ci, test, coverage, deny, doc) |
+
+**Dependency rule** (enforced in CI by `cargo-deny` bans and an xtask check):
+
+- `core` depends on no other internal crate.
+- `mime`, `store`, `auth` depend only on `core`.
+- `sync` depends on `core` and `mime`; it reaches storage only through core traits.
+- `tailbox` (the app) wires everything together.
+
+## Domain model (tailbox-core)
+
+- `Account { id, display_name, email, imap, smtp, auth, special_folders }`
+- `Mailbox { account, path, role, uidvalidity, uidnext, highestmodseq }`, with role Inbox, Sent, Drafts, Archive, Junk, Trash or Other
+- `MessageId { account, mailbox, uidvalidity, uid }`: the stable key; a UIDVALIDITY change invalidates it
+- `MessageSummary { id, from, to, subject, date, flags, preview (<=140 chars), has_attachments, size, thread_key }`
+- `Flags` bitset: Seen, Answered, Flagged, Deleted, Draft, Junk
+- `FeatureFlags`: threading, single_key_shortcuts, star, priority, read_receipts, html_compose, remote_images, webkit_view, signatures, notifications, folder_tree. `Default` matches the table in DESIGN.md 1.1 (only notifications and folder_tree on).
+- `AppState { accounts, selection, lists, reader, search, toasts, pending_ops, connectivity, settings }`
+- `Action`: user intents and runtime events. `Effect`: `Sync`, `FetchBody`, `EnqueueOp`, `CancelOp`, `Send`, `Notify`, `PersistSettings`.
+
+## Storage locations (XDG)
+
+| Path | Contents |
+|---|---|
+| `$XDG_CONFIG_HOME/tailbox/config.toml` | accounts (no secrets), feature flags, UI preferences |
+| `$XDG_DATA_HOME/tailbox/tailbox.db` | SQLite (WAL): accounts, mailboxes, headers and flags, pending_ops, sync checkpoints, FTS index |
+| `$XDG_CACHE_HOME/tailbox/bodies/` | raw RFC 5322 bodies, content-addressed, LRU-capped (default 500 MB) |
+| GNOME Keyring (Secret Service) | passwords and OAuth refresh tokens |
+
+Search uses an FTS5 contentless-delete table (SQLite 3.43 or newer, hence `rusqlite` with `bundled`) with the `unicode61 remove_diacritics 2` tokenizer. Bodies are indexed but not stored twice. The pure query parser lives in `tailbox-core`; `SearchIndex` is a trait so `tantivy` could be swapped in. Migrations are embedded SQL run at startup, each tested against an empty in-memory database.
+
+## Sync overview (tailbox-sync)
+
+One `AccountActor` per account, with a command connection and (when notifications are on) an IDLE connection on INBOX.
+
+1. **Connect:** implicit TLS or STARTTLS through rustls, plaintext refused; authenticate through `AuthProvider`; detect CONDSTORE, QRESYNC, MOVE, UIDPLUS, SPECIAL-USE, IDLE, X-GM-EXT-1.
+2. **Folders:** `LIST ... RETURN (SPECIAL-USE)`, with a localized name heuristic as fallback.
+3. **Headers:** new UIDs via `UID FETCH`, flag changes via `CHANGEDSINCE` (or chunked fallback), expunges via `VANISHED` (or UID-set diff).
+4. **Initial full index:** resumable, newest first, batches of 200 UIDs, text parts only (BODYSTRUCTURE), checkpoint after each batch, throttled and paused on metered networks. Gmail indexes only `[Gmail]/All Mail`, deduplicated by `X-GM-MSGID`. Trash and Spam are indexed only when toggled on.
+5. **Operations:** optimistic and undoable. An action updates `AppState` at once and enqueues a persisted `PendingOp` with `not_before = now + 5 s`. Undo inside the window cancels locally, so nothing reaches the server. Failures retry with exponential backoff; a permanent failure reverts state and shows an error toast.
+6. **Sending:** `mail-builder` plus `lettre`; `APPEND` to Sent except on Gmail and Outlook; offline messages wait in the Outbox; drafts autosave locally every 3 s.
+7. **Push:** IDLE re-issued every 25 min; new mail triggers a header sync and a `gio::Notification`; jittered reconnect backoff.
+
+## Authentication (tailbox-auth)
+
+- `AuthProvider` returns credentials and can be invalidated. `SecretStore` has an `oo7` implementation and an in-memory fake.
+- Password: read from the Secret Service through `oo7` (also works with the Flatpak secret portal).
+- OAuth2: Authorization Code with PKCE, loopback redirect on `127.0.0.1:<random port>` (RFC 8252), system browser via `gtk::UriLauncher`. Refresh tokens in the keyring; access tokens refreshed 60 s before expiry. Client IDs are compiled in and overridable in config.
+
+## MIME and rendering (tailbox-mime)
+
+- Text view by default: prefer `text/plain`, else `html2text`. Quoted replies collapsed, signatures dimmed.
+- Optional WebKit view (`webkit` Cargo feature plus `webkit_view` setting): `ammonia`-sanitized HTML, JavaScript off, no remote loads unless allowed, links open externally; the widget is dropped after 60 s unused.
+- Remote images blocked by default with a per-sender allow-list. Compose is plain text with `format=flowed`.
+
+## UI and motion (tailbox)
+
+- `AdwApplicationWindow` with nested `AdwNavigationSplitView`s (sidebar | list | reader); an `AdwBreakpoint` collapses to one pane below 720 px.
+- Virtualized `GtkListView` with `gio::ListStore`; compose in an `AdwDialog`; settings in an `AdwPreferencesDialog`.
+- All animations live in `tailbox::motion`, use `AdwTimedAnimation` / `AdwSpringAnimation`, and become instant when `gtk-enable-animations` is false.
+- Animation state machines (`Idle -> Leaving -> Collapsing -> Removed`, plus `Undoing`) are pure Rust in `tailbox::motion::model`, tested with a fake clock. Only the final widget-property step is untested GTK glue.

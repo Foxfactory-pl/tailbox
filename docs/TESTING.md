@@ -1,0 +1,65 @@
+# Testing
+
+Goal: the unit suite finishes in **5 s or less** after compilation, with **no network, no real sleeps and no filesystem** outside temp dirs, and at least **90 % line coverage** across the library crates.
+
+## Running
+
+Run these from the repository root in a local terminal:
+
+```sh
+cargo xtask test       # cargo nextest run
+cargo xtask coverage   # cargo llvm-cov nextest, fails under 90 % lines
+cargo xtask ci         # fmt, clippy, tests, coverage, cargo-deny, docs
+```
+
+Required tools: `cargo-nextest`, `cargo-llvm-cov` (plus the `llvm-tools-preview` rustup component), `cargo-deny`, `typos`.
+
+The GTK app crate `crates/tailbox` is **not** a default workspace member, so `cargo test` and `cargo xtask test` need no GTK4/libadwaita packages. `cargo xtask` includes the app crate only when `pkg-config` finds `gtk4` and `libadwaita-1`; on CI missing packages are an error.
+
+## The three rules
+
+| Rule | Value | Enforced by |
+|---|---|---|
+| Whole unit suite | 5 s or less after compile | review, CI wall-time |
+| Single test | 50 ms or less (warned at 50 ms, killed at 500 ms) | nextest `slow-timeout` |
+| Line coverage, library crates | 90 % or more (target 95 %) | `cargo llvm-cov --fail-under-lines 90` |
+
+Nextest is configured in `.config/nextest.toml` (`slow-timeout = { period = "50ms", terminate-after = 10 }`, `fail-fast = false`).
+
+## Test layers
+
+| Layer | Technique | Speed tricks |
+|---|---|---|
+| `core` reducer, query parser, feature flags | table-driven unit tests; `proptest` for the query parser and UID-set compaction | pure functions |
+| `mime` | golden corpus (`tests/corpus/*.eml`) with `insta` snapshots for html to text; `proptest` build/parse round trip | no IO beyond `include_bytes!` |
+| `store` | in-memory `rusqlite` DB per test; migration tests; FTS ranking and diacritics tests | fresh in-memory DB takes about 1 ms |
+| `sync` | `FakeImap` / `FakeSmtp` implementing the ports; adapter tests against scripted byte transcripts over `tokio::io::duplex` | `#[tokio::test(start_paused = true)]`: backoffs, IDLE timeouts and the 5 s undo window run in virtual time |
+| `auth` | fake token endpoint (in-process `hyper` on an ephemeral port in a few tests only), fake `SecretStore`, fake clock | |
+| `tailbox` app | view-model and motion-model unit tests (no display); small GTK smoke test under `xvfb-run`, outside the fast suite and the coverage gate | |
+| Integration (`cargo xtask it`, arrives with M2) | real Dovecot + Postfix (GreenMail) in Docker | CI on PRs, not in `cargo test` |
+| Performance (`cargo xtask bench`, arrives with M1) | `criterion` benches: FTS on a synthetic 100k DB, html to text, header parse | CI tracks regressions |
+
+## Writing fakes
+
+Every port (trait in `tailbox-core`) has an in-memory fake in `tailbox-core::testing`, compiled only with the Cargo feature `test-fakes`. Crates that need them enable it in `[dev-dependencies]`:
+
+```toml
+[dev-dependencies]
+tailbox-core = { workspace = true, features = ["test-fakes"] }
+```
+
+Guidelines:
+
+- A fake is deterministic and in-memory; no threads, sockets, files or wall-clock time.
+- Time comes from the `Clock` port: use the fake clock and advance it explicitly, or use paused tokio time.
+- Fakes support failure injection (for example a queued error returned by the next call) so error paths are covered.
+- A new port is not complete until its fake exists and has its own tests.
+
+## Excluded from coverage
+
+Excluded explicitly, kept small, and reviewed:
+
+- `crates/tailbox/`: GTK glue (widgets, window, effect-runner wiring). View-models and motion models should live in testable modules, but the crate as a whole is excluded from the gate.
+- `xtask/src/main.rs`: the task runner entry point.
+
+The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list needs a justification in the PR. If logic is hiding in an excluded file, move it into a library crate and test it.
