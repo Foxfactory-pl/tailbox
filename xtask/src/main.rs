@@ -72,6 +72,7 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
+#[allow(clippy::unnecessary_wraps)] // keeps the task table uniform
 fn stub(name: &str, why: &str) -> Result<(), String> {
     println!("xtask {name}: not implemented yet: {why}");
     Ok(())
@@ -170,8 +171,10 @@ fn deps() -> Result<(), String> {
     }
 }
 
+type Step = fn() -> Result<(), String>;
+
 fn ci() -> Result<(), String> {
-    let steps: [(&str, fn() -> Result<(), String>); 7] = [
+    let steps: [(&str, Step); 7] = [
         ("fmt", || run("cargo", &["fmt", "--all", "--check"])),
         ("clippy", lint),
         ("typos", || run("typos", &[])),

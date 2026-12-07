@@ -20,7 +20,7 @@ pub struct FeatureFlags {
     pub html_compose: bool,
     /// Load remote images automatically.
     pub remote_images: bool,
-    /// Render HTML mail in a sanitized WebKit view.
+    /// Render HTML mail in a sanitized `WebKit` view.
     pub webkit_view: bool,
     /// Per-account signatures.
     pub signatures: bool,

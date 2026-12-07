@@ -32,11 +32,11 @@ authors = ["Tailbox contributors"]
 # as their milestone needs them; unused entries here cost nothing.
 [workspace.dependencies]
 # internal
-tailbox-core = { path = "crates/tailbox-core" }
-tailbox-mime = { path = "crates/tailbox-mime" }
-tailbox-store = { path = "crates/tailbox-store" }
-tailbox-auth = { path = "crates/tailbox-auth" }
-tailbox-sync = { path = "crates/tailbox-sync" }
+tailbox-core = { path = "crates/tailbox-core", version = "0.1.0" }
+tailbox-mime = { path = "crates/tailbox-mime", version = "0.1.0" }
+tailbox-store = { path = "crates/tailbox-store", version = "0.1.0" }
+tailbox-auth = { path = "crates/tailbox-auth", version = "0.1.0" }
+tailbox-sync = { path = "crates/tailbox-sync", version = "0.1.0" }
 # UI
 gtk4 = { version = "0.11", features = ["v4_14"] }
 libadwaita = { version = "0.9", features = ["v1_5"] }

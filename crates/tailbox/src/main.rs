@@ -7,7 +7,14 @@ use gtk4::prelude::*;
 use gtk4::{gio, glib};
 use libadwaita as adw;
 
-/// Reverse-DNS application ID (also the GResource prefix and `.desktop` name).
+// Wired up in later milestones; linked now so the crate graph matches DESIGN.md §2.2.
+use tailbox_auth as _;
+use tailbox_core as _;
+use tailbox_mime as _;
+use tailbox_store as _;
+use tailbox_sync as _;
+
+/// Reverse-DNS application ID (also the `GResource` prefix and `.desktop` name).
 const APP_ID: &str = "pl.foxfactory.Tailbox";
 
 fn main() -> glib::ExitCode {

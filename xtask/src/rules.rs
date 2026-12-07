@@ -63,7 +63,7 @@ mod tests {
                 &["tailbox-core", "tailbox-sync", "tailbox-store"],
             ),
         ]);
-        assert!(check_dependency_rule(&g).is_empty());
+        assert_eq!(check_dependency_rule(&g), Vec::<String>::new());
     }
 
     #[test]
@@ -109,7 +109,10 @@ mod tests {
 
     #[test]
     fn internal_deps_handles_missing_sections_and_bad_toml() {
-        assert!(internal_deps("[package]\nname = \"x\"").unwrap().is_empty());
+        assert_eq!(
+            internal_deps("[package]\nname = \"x\"").unwrap(),
+            Vec::<String>::new()
+        );
         assert!(internal_deps("not = [valid").is_err());
     }
 }
