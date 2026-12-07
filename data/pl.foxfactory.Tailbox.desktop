@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Tailbox
+GenericName=Email Client
+Comment=A small, fast IMAP/SMTP email client
+Exec=tailbox %U
+Icon=pl.foxfactory.Tailbox
+Terminal=false
+Categories=GNOME;GTK;Network;Email;
+Keywords=email;mail;imap;smtp;
+StartupNotify=true
+StartupWMClass=pl.foxfactory.Tailbox
