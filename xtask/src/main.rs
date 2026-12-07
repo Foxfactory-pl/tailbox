@@ -1,0 +1,189 @@
+//! `cargo xtask <task>`: developer automation for Tailbox.
+//!
+//! Process-spawning glue only; the testable logic lives in [`rules`] and is
+//! excluded-from-coverage-free. This file itself is excluded from the coverage gate.
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+mod rules;
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode};
+
+const HELP: &str = "\
+cargo xtask <task>
+
+  ci        everything CI runs: fmt, clippy, typos, deps rule, nextest+coverage, deny, docs
+  fmt       cargo fmt --check
+  lint      cargo clippy -D warnings
+  test      cargo nextest run (fast unit suite)
+  coverage  nextest under llvm-cov, fail under 90 % lines (HTML report in target/llvm-cov/html)
+  deps      verify the internal dependency rule (DESIGN.md 2.2)
+  deny      cargo deny check
+  doc       cargo doc with warnings denied
+  bench     criterion benchmarks (stub until M1)
+  it        Docker integration tests (stub until M2)
+";
+
+/// Regex of files excluded from the coverage gate: GTK glue and process glue.
+const COVERAGE_EXCLUDE: &str = r"(crates/tailbox/|xtask/src/main\.rs)";
+
+fn main() -> ExitCode {
+    let task = std::env::args().nth(1).unwrap_or_default();
+    let result = match task.as_str() {
+        "ci" => ci(),
+        "fmt" => run("cargo", &["fmt", "--all", "--check"]),
+        "lint" => lint(),
+        "test" => run("cargo", &["nextest", "run", "--no-tests=pass"]),
+        "coverage" => coverage(),
+        "deps" => deps(),
+        "deny" => run("cargo", &["deny", "check"]),
+        "doc" => doc(),
+        "bench" => stub("bench", "criterion benches arrive with M1 (tailbox-store)"),
+        "it" => stub("it", "Dovecot/GreenMail integration tests arrive with M2"),
+        _ => {
+            print!("{HELP}");
+            return if task.is_empty() || task == "help" {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            };
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(msg) => {
+            eprintln!("xtask: {msg}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(program: &str, args: &[&str]) -> Result<(), String> {
+    println!("$ {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .status()
+        .map_err(|e| format!("cannot start `{program}`: {e} (is it installed?)"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{program} {}` failed", args.join(" ")))
+    }
+}
+
+fn stub(name: &str, why: &str) -> Result<(), String> {
+    println!("xtask {name}: not implemented yet: {why}");
+    Ok(())
+}
+
+/// True when GTK4 and libadwaita development files are visible to pkg-config.
+fn gtk_available() -> bool {
+    Command::new("pkg-config")
+        .args(["--exists", "gtk4", "libadwaita-1"])
+        .status()
+        .is_ok_and(|s| s.success())
+}
+
+/// Workspace scope: the whole workspace when GTK is present, else without the app.
+/// On CI (`CI` env var set) a missing GTK is an error, never a silent skip.
+fn scope() -> Result<Vec<&'static str>, String> {
+    if gtk_available() {
+        return Ok(vec!["--workspace"]);
+    }
+    if std::env::var_os("CI").is_some() {
+        return Err("GTK4/libadwaita dev packages missing on CI".into());
+    }
+    eprintln!(
+        "warning: GTK4/libadwaita dev packages not found; skipping the `tailbox` app crate.\n\
+         Install: sudo apt install libgtk-4-dev libadwaita-1-dev blueprint-compiler"
+    );
+    Ok(vec!["--workspace", "--exclude", "tailbox"])
+}
+
+fn lint() -> Result<(), String> {
+    let mut args = vec!["clippy"];
+    args.extend(scope()?);
+    args.extend(["--all-targets", "--", "-D", "warnings"]);
+    run("cargo", &args)
+}
+
+fn doc() -> Result<(), String> {
+    // SAFETY-free: env var applies only to the child process below.
+    println!("$ RUSTDOCFLAGS=-Dwarnings cargo doc --no-deps");
+    let mut args = vec!["doc", "--no-deps"];
+    args.extend(scope()?);
+    let status = Command::new("cargo")
+        .args(&args)
+        .env("RUSTDOCFLAGS", "-D warnings")
+        .status()
+        .map_err(|e| format!("cannot start cargo: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err("cargo doc failed".into())
+    }
+}
+
+fn coverage() -> Result<(), String> {
+    let mut args = vec!["llvm-cov", "nextest", "--no-tests=pass"];
+    args.extend(scope()?);
+    args.extend([
+        "--ignore-filename-regex",
+        COVERAGE_EXCLUDE,
+        "--fail-under-lines",
+        "90",
+    ]);
+    run("cargo", &args)
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+fn deps() -> Result<(), String> {
+    let crates_dir = workspace_root().join("crates");
+    let mut graph = BTreeMap::new();
+    let entries =
+        std::fs::read_dir(&crates_dir).map_err(|e| format!("{}: {e}", crates_dir.display()))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let label = name.clone();
+        let manifest = std::fs::read_to_string(entry.path().join("Cargo.toml"))
+            .map_err(|e| format!("{name}: {e}"))?;
+        graph.insert(
+            name,
+            rules::internal_deps(&manifest).map_err(|e| format!("{label}: {e}"))?,
+        );
+    }
+    let violations = rules::check_dependency_rule(&graph);
+    if violations.is_empty() {
+        println!("dependency rule: ok ({} crates)", graph.len());
+        Ok(())
+    } else {
+        Err(format!(
+            "dependency rule violated:\n  {}",
+            violations.join("\n  ")
+        ))
+    }
+}
+
+fn ci() -> Result<(), String> {
+    let steps: [(&str, fn() -> Result<(), String>); 7] = [
+        ("fmt", || run("cargo", &["fmt", "--all", "--check"])),
+        ("clippy", lint),
+        ("typos", || run("typos", &[])),
+        ("deps rule", deps),
+        ("tests + coverage", coverage),
+        ("cargo-deny", || run("cargo", &["deny", "check"])),
+        ("docs", doc),
+    ];
+    for (name, step) in steps {
+        println!("\n=== {name} ===");
+        step().map_err(|e| format!("step `{name}` failed: {e}"))?;
+    }
+    println!("\ncargo xtask ci: all green");
+    Ok(())
+}

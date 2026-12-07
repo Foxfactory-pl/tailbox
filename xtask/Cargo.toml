@@ -1,0 +1,14 @@
+[package]
+name = "xtask"
+description = "Tailbox developer tasks: `cargo xtask ci`, coverage, bench, it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true
