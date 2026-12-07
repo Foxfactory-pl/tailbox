@@ -1,0 +1,5 @@
+[default.extend-words]
+# Polish words used in test fixtures / folder-name heuristics
+"Wysłane" = "Wysłane"
+[files]
+extend-exclude = ["Cargo.lock", "**/corpus/**"]

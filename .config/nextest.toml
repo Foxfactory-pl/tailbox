@@ -1,0 +1,6 @@
+# Unit tests must be fast: DESIGN.md §4. A test slower than 50 ms is flagged,
+# slower than 500 ms (10 periods) is killed.
+[profile.default]
+slow-timeout = { period = "50ms", terminate-after = 10 }
+fail-fast = false
+status-level = "slow"
