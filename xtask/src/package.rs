@@ -40,7 +40,7 @@ pub(crate) fn check_consistency(
     for needle in [
         "pl.foxfactory.Tailbox.desktop",
         "pl.foxfactory.Tailbox.metainfo.xml",
-        "pl.foxfactory.Tailbox.svg",
+        "pl.foxfactory.Tailbox.png",
         "cargo-sources.json",
     ] {
         if !flatpak.contains(needle) {
@@ -50,9 +50,37 @@ pub(crate) fn check_consistency(
     problems
 }
 
+/// The newest `tailbox_*.deb` among `(file name, modification time)` entries of `target/debian`
+/// (cargo-deb names it `tailbox_<version>-<revision>_<arch>.deb`).
+pub(crate) fn newest_deb<T: Ord + Copy>(entries: &[(String, T)]) -> Option<&str> {
+    entries
+        .iter()
+        .filter(|(name, _)| {
+            name.starts_with("tailbox_")
+                && std::path::Path::new(name)
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("deb"))
+        })
+        .max_by_key(|(_, modified)| *modified)
+        .map(|(name, _)| name.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn picks_the_newest_tailbox_deb() {
+        let e = |n: &str, t: u32| (n.to_owned(), t);
+        let entries = [
+            e("tailbox_0.1.0-1_amd64.deb", 1),
+            e("tailbox_0.2.0-1_amd64.deb", 3),
+            e("other_9.9.9_amd64.deb", 9),
+            e("tailbox_0.3.0-1_amd64.deb.tmp", 8),
+        ];
+        assert_eq!(newest_deb(&entries), Some("tailbox_0.2.0-1_amd64.deb"));
+        assert_eq!(newest_deb::<u32>(&[]), None);
+    }
 
     const META: &str = r#"<releases><release version="0.2.0" date="2026-01-01"/><release version="0.1.0"/></releases>"#;
 
@@ -75,7 +103,7 @@ mod tests {
     fn consistency() {
         let t = "[workspace.package]\nversion = \"0.2.0\"\n";
         let fp = "pl.foxfactory.Tailbox.desktop pl.foxfactory.Tailbox.metainfo.xml \
-                  pl.foxfactory.Tailbox.svg cargo-sources.json";
+                  pl.foxfactory.Tailbox.png cargo-sources.json";
         assert_eq!(check_consistency(t, META, fp), Vec::<String>::new());
         let old = "[workspace.package]\nversion = \"0.3.0\"\n";
         assert_eq!(check_consistency(old, META, fp).len(), 1);

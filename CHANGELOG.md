@@ -7,6 +7,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `tailbox --ephemeral`: real accounts with nothing kept: data in a temporary folder removed on exit, secrets in memory instead of the keyring, and a separate instance beside a running Tailbox.
+- `cargo xtask install` (build the `.deb` and reinstall it with apt) and `cargo xtask uninstall`.
+- Final application icon (envelope with a fox tail), shipped as hicolor PNG files from 16 to 512 px and set as the window's default icon; replaces the placeholder SVG.
 - Cargo workspace scaffold: `tailbox-core`, `tailbox-mime`, `tailbox-store`, `tailbox-auth`, `tailbox-sync`, the GTK4/libadwaita `tailbox` app crate (not a default member) and `xtask`.
 - `cargo xtask` tasks: `ci`, `fmt`, `lint`, `test`, `coverage`, `deps`, `deny`, `doc`.
 - Quality gates: clippy `-D warnings`, rustfmt, `cargo-deny`, `typos`, nextest slow-test timeout (50 ms), 90 % line-coverage gate.
@@ -31,7 +34,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Message actions (M5): delete, archive, spam, not spam and mark read/unread from a row context menu, the reader header bar and the keyboard (`Delete`, `Ctrl+Z`; `e # ! u j k` with single-key shortcuts on), with "Moved to Trash · Undo" toasts mirrored from the core state, an error toast when the server refuses for good, confirmation before deleting inside Trash, and the next message opened after the open one leaves. Reply/forward buttons and `Ctrl+N/R/Shift+R/L` open the compose dialog.
 - Motion (M5): rows slide/fade out with red/green/amber tints and collapse, spring back on undo or revert, new mail expands with a highlight, the unread dot and subject weight ease on mark read, the reader cross-fades, and two-finger touchpad swipes delete (left) or archive (right) past 40 %. Everything is instant when `gtk-enable-animations` is off. Pure models: `vm::list_motion`, `vm::actions`, `vm::toasts`, `vm::shortcuts`.
 
+### Changed
+
+- The sanitized WebKit HTML view is part of every build (the `webkit` cargo feature is gone); it still stays off until **Rich HTML view** is turned on. Building needs `libwebkitgtk-6.0-dev`, and the `.deb` depends on `libwebkitgtk-6.0-4`.
+
 ### Fixed
+
+- Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.
+- `--demo` runs as a separate instance instead of raising an already running Tailbox.
+- Sidebar: the unread counter is a compact rounded label instead of a tall pill stretched to the row height, and the Inbox icon is an outline tray with the same visual weight as the other folder icons.
 
 - The message list no longer duplicates its rows when relative times refresh every minute.
 - `cargo xtask it` also runs the app's live-backend integration test (setup, sync, body fetch, send, restart) when GTK is available.

@@ -13,5 +13,25 @@
     <file alias="tailbox-sent-symbolic.svg">icons/ui/tailbox-sent-symbolic.svg</file>
     <file alias="tailbox-junk-symbolic.svg">icons/ui/tailbox-junk-symbolic.svg</file>
     <file alias="tailbox-attachment-symbolic.svg">icons/ui/tailbox-attachment-symbolic.svg</file>
+    <!-- Adwaita symbolics the UI uses that GTK does not ship; see data/icons/adwaita/README.md. -->
+    <file alias="applications-system-symbolic.svg">icons/adwaita/applications-system-symbolic.svg</file>
+    <file alias="avatar-default-symbolic.svg">icons/adwaita/avatar-default-symbolic.svg</file>
+    <file alias="document-edit-symbolic.svg">icons/adwaita/document-edit-symbolic.svg</file>
+    <file alias="mail-attachment-symbolic.svg">icons/adwaita/mail-attachment-symbolic.svg</file>
+    <file alias="mail-forward-symbolic.svg">icons/adwaita/mail-forward-symbolic.svg</file>
+    <file alias="mail-mark-junk-symbolic.svg">icons/adwaita/mail-mark-junk-symbolic.svg</file>
+    <file alias="mail-mark-notjunk-symbolic.svg">icons/adwaita/mail-mark-notjunk-symbolic.svg</file>
+    <file alias="mail-read-symbolic.svg">icons/adwaita/mail-read-symbolic.svg</file>
+    <file alias="mail-reply-all-symbolic.svg">icons/adwaita/mail-reply-all-symbolic.svg</file>
+    <file alias="mail-reply-sender-symbolic.svg">icons/adwaita/mail-reply-sender-symbolic.svg</file>
+    <file alias="mail-unread-symbolic.svg">icons/adwaita/mail-unread-symbolic.svg</file>
+    <file alias="network-offline-symbolic.svg">icons/adwaita/network-offline-symbolic.svg</file>
+    <file alias="package-x-generic-symbolic.svg">icons/adwaita/package-x-generic-symbolic.svg</file>
+    <file alias="preferences-desktop-appearance-symbolic.svg">icons/adwaita/preferences-desktop-appearance-symbolic.svg</file>
+    <file alias="starred-symbolic.svg">icons/adwaita/starred-symbolic.svg</file>
+  </gresource>
+  <!-- The app icon, so a run from the build tree (not installed) still has a window icon. -->
+  <gresource prefix="/pl/foxfactory/Tailbox/icons/128x128/apps">
+    <file alias="pl.foxfactory.Tailbox.png">icons/hicolor/128x128/apps/pl.foxfactory.Tailbox.png</file>
   </gresource>
 </gresources>

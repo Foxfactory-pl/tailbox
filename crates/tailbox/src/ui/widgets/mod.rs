@@ -20,7 +20,6 @@
 
 mod app;
 pub mod compose_dialog;
-#[cfg(feature = "webkit")]
 mod html_view;
 mod message_row;
 pub mod prefs;

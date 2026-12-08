@@ -27,6 +27,9 @@ cargo xtask <task>
   smoke     GTK smoke tests of the app (needs a display or xvfb-run)
   package-check  validate AppStream metainfo, desktop file and packaging consistency (CI-cheap)
   package   package-check, then release build and `cargo deb` (needs cargo-deb; see docs/PACKAGING.md)
+  install   package, then (re)install the .deb with `sudo apt install --reinstall` (asks for
+            your password; works for a first install and for an update)
+  uninstall `sudo apt remove tailbox` (keeps ~/.config/tailbox and ~/.local/share/tailbox)
   bench-startup  release build, 5 runs of `tailbox --demo --bench-startup` (time and RSS)
 ";
 
@@ -52,6 +55,8 @@ fn main() -> ExitCode {
         "bench-startup" => bench_startup(),
         "package-check" => package_check(),
         "package" => package(),
+        "install" => install(),
+        "uninstall" => run("sudo", &["apt", "remove", "tailbox"]),
         _ => {
             print!("{HELP}");
             return if task.is_empty() || task == "help" {
@@ -132,6 +137,37 @@ fn package() -> Result<(), String> {
     package_check()?;
     run("cargo", &["build", "--release", "-p", "tailbox"])?;
     run("cargo", &["deb", "-p", "tailbox", "--no-build"])
+}
+
+/// Build the `.deb` on this machine and install it over whatever version is installed. The
+/// version number usually does not change between builds, so a plain `apt install` would
+/// report it as already installed; `--reinstall` replaces it anyway.
+fn install() -> Result<(), String> {
+    package()?;
+    let dir = workspace_root().join("target/debian");
+    let entries: Vec<(String, std::time::SystemTime)> = std::fs::read_dir(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let modified = e.metadata().ok()?.modified().ok()?;
+            Some((e.file_name().to_string_lossy().into_owned(), modified))
+        })
+        .collect();
+    let deb = package::newest_deb(&entries)
+        .ok_or_else(|| format!("no tailbox_*.deb in {}", dir.display()))?;
+    let path = dir.join(deb);
+    run(
+        "sudo",
+        &[
+            "apt",
+            "install",
+            "--reinstall",
+            "-y",
+            &path.to_string_lossy(),
+        ],
+    )?;
+    println!("installed {deb}; quit any running Tailbox and start it again to use the new build");
+    Ok(())
 }
 
 /// Startup time and RSS of the release build with three demo accounts (docs/perf/m4.md).

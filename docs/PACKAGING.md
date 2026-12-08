@@ -9,7 +9,7 @@ Tailbox ships as a `.deb` (primary, Ubuntu 24.04 and newer) and a Flatpak manife
 | `crates/tailbox/Cargo.toml` `[package.metadata.deb]` | cargo-deb: assets, `Depends`, `Recommends` |
 | `data/pl.foxfactory.Tailbox.desktop` | desktop entry (validated with `desktop-file-validate`) |
 | `data/pl.foxfactory.Tailbox.metainfo.xml` | AppStream (validated with `appstreamcli validate --no-net`); screenshots point at `docs/screenshots/` on the `main` branch of the GitHub repository |
-| `data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg` | application icon (placeholder artwork) |
+| `data/icons/hicolor/<N>x<N>/apps/pl.foxfactory.Tailbox.png` | application icon, 16 to 512 px, rendered from `data/icons/tailbox-icon-source.png` by `data/icons/render-app-icon.sh` |
 | `packaging/flatpak/` | Flatpak manifest and `generate-sources.sh` |
 | `packaging/docker/build-deb.sh`, `test-install.sh` | build on Ubuntu 24.04, install-test on a clean image |
 | `xtask/src/package.rs` | pure consistency checks (metainfo release = workspace version, manifest mentions the installed files) |
@@ -21,7 +21,11 @@ Dependencies (local terminal): `sudo apt install appstream desktop-file-utils` a
 ```bash
 cargo xtask package-check   # validate metainfo, desktop file and consistency (CI runs this)
 cargo xtask package         # package-check + release build + target/debian/tailbox_<version>_amd64.deb
+cargo xtask install         # package, then sudo apt install --reinstall -y the newest target/debian/tailbox_*.deb
+cargo xtask uninstall       # sudo apt remove tailbox (user data in ~/.config and ~/.local/share stays)
 ```
+
+`install` is for your own machine: it builds against the local glibc, so the package may not run on an older Ubuntu (see below). It uses `--reinstall` because the version usually stays the same between local builds, so a plain `apt install` would do nothing. Quit a running Tailbox and start it again afterwards.
 
 `Depends` is `$auto` (from `dpkg-shlibdeps`) plus explicit minimums `libgtk-4-1 (>= 4.14)` and `libadwaita-1-0 (>= 1.5)`, and a Secret Service provider (`gnome-keyring | kwalletmanager | keepassxc`). `Recommends`: `xdg-desktop-portal`, `ca-certificates` (the TLS verifier uses the system store).
 
@@ -46,7 +50,7 @@ Numbers are from containers under Xvfb with software rendering while the host wa
 
 ## HTML view build
 
-The optional WebKit view needs the `webkit` cargo feature: `sudo apt install libwebkitgtk-6.0-dev`, then `cargo build --release -p tailbox --features webkit`. The `.deb` above is built **without** it (the default); a webkit build adds `libwebkitgtk-6.0-4` to `Depends` and has not been packaged yet. CI runs clippy with the feature on.
+Every build includes the WebKit HTML view (it stays off until the user enables it in Preferences). Building needs `libwebkitgtk-6.0-dev`; the `.deb` depends on `libwebkitgtk-6.0-4`, and the Flatpak gets WebKitGTK from the GNOME runtime.
 
 ## Flatpak
 

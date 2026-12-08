@@ -20,6 +20,9 @@ pub enum Scheme {
 pub struct Options {
     /// Use the in-memory demo backend (`--demo` or `TAILBOX_DEMO=1`).
     pub demo: bool,
+    /// Real accounts, but keep all data in a temp directory and secrets in memory, and remove
+    /// everything on exit (`--ephemeral`). Ignored with `--demo`, which saves nothing anyway.
+    pub ephemeral: bool,
     /// Print the time to the first populated list and the RSS, then quit (`--bench-startup`).
     pub bench_startup: bool,
     /// Write screenshots of the main window and account setup into this directory, then quit
@@ -42,6 +45,8 @@ pub const USAGE: &str = "\
 Usage: tailbox [OPTIONS]
 
   --demo                 use fake in-memory accounts (no network, nothing is saved)
+  --ephemeral            use real accounts, but save nothing (no keyring, temp data
+                         removed on exit)
   --color-scheme S       force light, dark or system
   --open-setup           open the account setup dialog at startup
   --screenshots DIR      write screenshots to DIR, then quit
@@ -73,6 +78,7 @@ impl Options {
         while let Some(a) = args.next() {
             match a.as_str() {
                 "--demo" => o.demo = true,
+                "--ephemeral" => o.ephemeral = true,
                 "--bench-startup" => o.bench_startup = true,
                 "--open-setup" => o.open_setup = true,
                 "--version" | "-V" => o.version = true,
@@ -110,6 +116,7 @@ mod tests {
         assert!(parse(&["--help"], None).help);
         assert!(version_line().starts_with("tailbox 0."));
         assert!(USAGE.contains("--demo"));
+        assert!(USAGE.contains("--ephemeral"));
     }
 
     #[test]
@@ -125,6 +132,7 @@ mod tests {
                 "--demo",
                 "--bench-startup",
                 "--open-setup",
+                "--ephemeral",
                 "--screenshots",
                 "/tmp/x",
                 "--color-scheme",
@@ -132,7 +140,7 @@ mod tests {
             ],
             None,
         );
-        assert!(o.demo && o.bench_startup && o.open_setup);
+        assert!(o.demo && o.bench_startup && o.open_setup && o.ephemeral);
         assert_eq!(o.screenshots, Some(PathBuf::from("/tmp/x")));
         assert_eq!(o.scheme, Scheme::Dark);
         assert!(o.unknown.is_empty());

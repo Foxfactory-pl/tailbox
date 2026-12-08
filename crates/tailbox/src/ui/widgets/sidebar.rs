@@ -8,6 +8,7 @@ use tailbox_core::View;
 fn badge(unread: u32) -> gtk::Label {
     let l = gtk::Label::new(Some(&unread.to_string()));
     l.add_css_class("unread-badge");
+    l.set_valign(gtk::Align::Center);
     l.set_visible(unread > 0);
     l
 }
@@ -39,6 +40,7 @@ fn account_header(a: &AccountVm) -> gtk::ListBoxRow {
         .label(&a.initials)
         .width_request(24)
         .height_request(24)
+        .valign(gtk::Align::Center)
         .build();
     avatar.add_css_class("avatar");
     b.append(&avatar);

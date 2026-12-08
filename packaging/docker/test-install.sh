@@ -18,7 +18,7 @@ docker run --rm -v "$deb":/tmp/tailbox.deb:ro "$image" bash -euxc '
   tailbox --help | head -n 3
   test -f /usr/share/applications/pl.foxfactory.Tailbox.desktop
   test -f /usr/share/metainfo/pl.foxfactory.Tailbox.metainfo.xml
-  test -f /usr/share/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg
+  for s in 16 24 32 48 64 128 256 512; do test -f /usr/share/icons/hicolor/${s}x${s}/apps/pl.foxfactory.Tailbox.png; done
   GSK_RENDERER=cairo timeout 60 xvfb-run -a dbus-run-session -- tailbox --demo --bench-startup
   echo "== install test passed =="
 '

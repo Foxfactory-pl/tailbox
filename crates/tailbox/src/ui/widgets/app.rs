@@ -7,6 +7,7 @@ use crate::backend::Backend;
 use crate::bench;
 use crate::clock::SystemClock;
 use crate::demo::DemoBackend;
+use crate::ephemeral::{EphemeralRoot, MemorySecretStore};
 use crate::live;
 use crate::options::{Options, Scheme};
 use crate::prefs_store::{MemoryPrefs, PrefsStore};
@@ -22,7 +23,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tailbox_core::paths::Paths;
-use tailbox_core::{Action, AppState, BrowserLauncher, Clock, Effect, FeatureFlags, PortResult};
+use tailbox_core::{
+    Action, AppState, BrowserLauncher, Clock, Effect, FeatureFlags, PortResult, SecretStore,
+};
 
 /// Reverse-DNS application ID (also the `GResource` prefix and `.desktop` name).
 const APP_ID: &str = "pl.foxfactory.Tailbox";
@@ -30,6 +33,25 @@ const APP_ID: &str = "pl.foxfactory.Tailbox";
 /// Run the application; returns the process exit code.
 pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     gio::resources_register_include!("tailbox.gresource").expect("GResource is built in");
+    // Declared before the runtime so it is dropped (and the directory removed) after the
+    // background threads that write into it have stopped.
+    let ephemeral = if options.ephemeral && !options.demo {
+        match EphemeralRoot::create() {
+            Ok(root) => {
+                eprintln!(
+                    "tailbox: ephemeral session in {} (removed on exit, secrets kept in memory)",
+                    root.path().display()
+                );
+                Some(root)
+            }
+            Err(e) => {
+                eprintln!("tailbox: cannot create a temporary directory: {e}");
+                return glib::ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
     let rt = match AppRuntime::start() {
         Ok(rt) => rt,
         Err(e) => {
@@ -44,11 +66,18 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     let backend: Arc<dyn Backend> = if options.demo {
         Arc::new(DemoBackend::new(clock.clone(), 3))
     } else {
-        let Some(paths) = Paths::from_xdg() else {
+        let Some(paths) = ephemeral
+            .as_ref()
+            .map(EphemeralRoot::paths)
+            .or_else(Paths::from_xdg)
+        else {
             eprintln!("tailbox: cannot determine the home directory");
             return glib::ExitCode::FAILURE;
         };
-        let started = rt.handle().block_on(start_live(&paths, clock.clone()));
+        let in_memory_secrets = ephemeral.is_some();
+        let started = rt
+            .handle()
+            .block_on(start_live(&paths, clock.clone(), in_memory_secrets));
         match started {
             Ok(live) => {
                 ui_effects = Some(live.ui_effects());
@@ -66,6 +95,9 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         // A demo must not write into the user's data directory.
         super::compose_dialog::set_drafts_dir(std::env::temp_dir().join("tailbox-demo-drafts"));
     }
+    if let Some(root) = &ephemeral {
+        super::compose_dialog::set_drafts_dir(root.drafts_dir());
+    }
     let ports = runner::spawn(&rt.handle(), backend.clone());
     let dispatcher = Rc::new(Dispatcher::new(Store::new(
         AppState::new(flags),
@@ -79,12 +111,21 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         prefs,
     };
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let mut app_flags = gio::ApplicationFlags::empty();
+    if options.demo || ephemeral.is_some() {
+        // A throw-away session must not hand over to (or take over from) a running Tailbox.
+        app_flags |= gio::ApplicationFlags::NON_UNIQUE;
+    }
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(app_flags)
+        .build();
     // Backend events become actions on the main thread.
     let events = ports.events;
     let pump_dispatcher = dispatcher.clone();
     let options = options.clone();
     let window: Rc<RefCell<Option<Window>>> = Rc::default();
+    let is_ephemeral = ephemeral.is_some();
 
     app.connect_startup({
         let options = options.clone();
@@ -148,6 +189,9 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
                     None => glib::ControlFlow::Break,
                 }
             });
+            if is_ephemeral {
+                win.show_message("Ephemeral session: nothing is saved when Tailbox quits");
+            }
             if options.open_setup {
                 open_setup(&win, &ctx);
             }
@@ -164,20 +208,59 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             }
         }
     });
+    if is_ephemeral {
+        // Ctrl+C in the terminal (or a plain `kill`) must still end in a normal quit, so the
+        // temporary directory is removed when `ephemeral` is dropped below.
+        let (tx, rx) = async_channel::bounded::<()>(1);
+        rt.handle().spawn(async move {
+            use tokio::signal::unix::{SignalKind, signal};
+            let (Ok(mut int), Ok(mut term)) = (
+                signal(SignalKind::interrupt()),
+                signal(SignalKind::terminate()),
+            ) else {
+                return;
+            };
+            tokio::select! {
+                _ = int.recv() => {}
+                _ = term.recv() => {}
+            }
+            let _ = tx.send(()).await;
+        });
+        let app = app.clone();
+        glib::spawn_future_local(async move {
+            if rx.recv().await.is_ok() {
+                app.quit();
+            }
+        });
+    }
     // GTK would try to parse our own flags; hand it only the program name.
-    app.run_with_args::<&str>(&[])
+    let code = app.run_with_args::<&str>(&[]);
+    drop(rt);
+    drop(ephemeral);
+    code
 }
 
 /// Open config, storage, keyring and HTTP client, then start the live backend (on the
 /// runtime).
-async fn start_live(paths: &Paths, clock: Arc<dyn Clock>) -> Result<live::LiveBackend, String> {
+/// With `in_memory_secrets` (`--ephemeral`) the keyring is never touched.
+async fn start_live(
+    paths: &Paths,
+    clock: Arc<dyn Clock>,
+    in_memory_secrets: bool,
+) -> Result<live::LiveBackend, String> {
     let (config, storage) = live::open_files(paths)?;
-    let secrets = tailbox_auth::KeyringSecretStore::open()
-        .await
-        .map_err(|e| format!("cannot open the keyring: {e}"))?;
+    let secrets: Arc<dyn SecretStore> = if in_memory_secrets {
+        Arc::new(MemorySecretStore::default())
+    } else {
+        Arc::new(
+            tailbox_auth::KeyringSecretStore::open()
+                .await
+                .map_err(|e| format!("cannot open the keyring: {e}"))?,
+        )
+    };
     let http = tailbox_auth::ReqwestHttp::new().map_err(|e| format!("cannot set up HTTPS: {e}"))?;
     let ports = live::Ports {
-        secrets: Arc::new(secrets),
+        secrets,
         http: Arc::new(http),
         browser: Arc::new(GioBrowser),
         clock,
@@ -249,6 +332,8 @@ fn load_css() {
     if let Some(display) = gdk::Display::default() {
         gtk::IconTheme::for_display(&display).add_resource_path("/pl/foxfactory/Tailbox/icons");
     }
+    // X11 window managers and some docks read the window's own icon rather than the desktop file.
+    gtk::Window::set_default_icon_name(APP_ID);
     if let Some(display) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,
