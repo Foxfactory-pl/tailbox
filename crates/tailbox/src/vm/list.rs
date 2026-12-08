@@ -7,6 +7,7 @@ use crate::Snapshot;
 use tailbox_core::{Flags, MailboxRole, MessageId, MessageSummary, View};
 
 /// One row of the virtualized list.
+#[allow(clippy::struct_excessive_bools)] // independent display flags
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowVm {
     /// Message key (what the row selects).

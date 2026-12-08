@@ -66,10 +66,10 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             match options.scheme {
                 Scheme::System => {}
                 Scheme::Light => {
-                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight)
+                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceLight);
                 }
                 Scheme::Dark => {
-                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark)
+                    adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
                 }
             }
         }
@@ -202,7 +202,7 @@ fn install_actions(app: &adw::Application, win: &Window, ctx: &Ctx) {
     app.set_accels_for_action("win.select-previous", &["<Alt>Up"]);
     app.set_accels_for_action("app.add-account", &["<Control><Shift>n"]);
     app.set_accels_for_action("app.quit", &["<Control>q"]);
-    let _ = ctx.dispatcher.dispatch(Action::Refresh);
+    ctx.dispatcher.dispatch(Action::Refresh);
 }
 
 /// `--bench-startup`: report the time to the first populated list, then quit.

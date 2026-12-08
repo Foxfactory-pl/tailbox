@@ -59,10 +59,18 @@ Guidelines:
 
 Excluded explicitly, kept small, and reviewed:
 
-- `crates/tailbox/`: GTK glue (widgets, window, effect-runner wiring). View-models and motion models should live in testable modules, but the crate as a whole is excluded from the gate.
+- `crates/tailbox/src/ui/widgets/`: thin GTK glue (window, message row, sidebar and reader builders, setup dialog, application object, screenshot helper). Everything with logic lives outside it: view-models (`vm/`), `Store`/`Dispatcher`, the effect runner, the demo backend and option parsing are fully unit-tested and covered by the gate (target: 95 % or more).
+- `crates/tailbox/src/main.rs`: argument parsing hand-off to the glue.
 - `xtask/src/main.rs`: the task runner entry point.
 
 The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list needs a justification in the PR. If logic is hiding in an excluded file, move it into a library crate and test it.
+
+## M4 specifics (app crate)
+
+- The app crate is a library plus a thin binary. `cargo xtask test` runs its unit tests (view-models, store, dispatcher, effect runner, demo backend, options) with no display; they need the GTK development packages only to link.
+- **GTK smoke tests** live in `crates/tailbox/tests/smoke.rs`. They are `#[ignore]`d, so the fast suite and the coverage gate never run them. Run them from the repository root in a local terminal with `cargo xtask smoke`: it uses your display, or `xvfb-run` when none is set. They start the demo app, wait for the first populated list and render screenshots.
+- `cargo xtask bench-startup` builds the release binary and runs `tailbox --demo --bench-startup` five times (time to the first populated list and RSS). Results are recorded in `docs/perf/m4.md`.
+- Tests of GTK-free code that needs async use `tokio::runtime::Builder::new_current_thread()` or `#[tokio::test(flavor = "current_thread")]`; the demo backend is synchronous, so most tests need no runtime.
 
 ## M1 specifics
 

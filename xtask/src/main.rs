@@ -23,10 +23,14 @@ cargo xtask <task>
   doc       cargo doc with warnings denied
   bench     criterion benchmarks (search p95 on 100k messages, tailbox-store)
   it        Docker integration tests (stub until M2)
+  smoke     GTK smoke tests of the app (needs a display or xvfb-run)
+  bench-startup  release build, 5 runs of `tailbox --demo --bench-startup` (time and RSS)
 ";
 
-/// Regex of files excluded from the coverage gate: GTK glue and process glue.
-const COVERAGE_EXCLUDE: &str = r"(crates/tailbox/|xtask/src/main\.rs)";
+/// Regex of files excluded from the coverage gate: thin GTK widget glue and process glue.
+/// Keep in sync with the list in docs/TESTING.md.
+const COVERAGE_EXCLUDE: &str =
+    r"(crates/tailbox/src/ui/widgets/|crates/tailbox/src/main\.rs|xtask/src/main\.rs)";
 
 fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();
@@ -40,6 +44,8 @@ fn main() -> ExitCode {
         "deny" => run("cargo", &["deny", "check"]),
         "doc" => doc(),
         "bench" => run("cargo", &["bench", "-p", "tailbox-store"]),
+        "smoke" => smoke(),
+        "bench-startup" => bench_startup(),
         "it" => stub("it", "Dovecot/GreenMail integration tests arrive with M2"),
         _ => {
             print!("{HELP}");
@@ -57,6 +63,47 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// GTK smoke tests (`crates/tailbox/tests/smoke.rs`): need a display, or `xvfb-run` to fake one.
+fn smoke() -> Result<(), String> {
+    let has_display =
+        std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let test = [
+        "test",
+        "-p",
+        "tailbox",
+        "--test",
+        "smoke",
+        "--",
+        "--ignored",
+        "--test-threads=1",
+    ];
+    if has_display {
+        run("cargo", &test)
+    } else {
+        let mut args = vec!["-a", "cargo"];
+        args.extend(test);
+        run("xvfb-run", &args)
+    }
+}
+
+/// Startup time and RSS of the release build with three demo accounts (docs/perf/m4.md).
+fn bench_startup() -> Result<(), String> {
+    run("cargo", &["build", "--release", "-p", "tailbox"])?;
+    let bin = workspace_root().join("target/release/tailbox");
+    for i in 1..=5 {
+        println!("run {i}:");
+        let status = Command::new(&bin)
+            .args(["--demo", "--bench-startup"])
+            .env("GSK_RENDERER", "cairo")
+            .status()
+            .map_err(|e| format!("cannot start {}: {e}", bin.display()))?;
+        if !status.success() {
+            return Err(format!("run {i} failed"));
+        }
+    }
+    Ok(())
 }
 
 fn run(program: &str, args: &[&str]) -> Result<(), String> {

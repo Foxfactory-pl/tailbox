@@ -1,5 +1,5 @@
 //! Compiles the Blueprint templates in `data/ui/*.blp` to GTK XML and bundles them, together
-//! with the CSS, into the GResource (`data/tailbox.gresource.xml`).
+//! with the CSS, into the `GResource` (`data/tailbox.gresource.xml`).
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::{env, fs};

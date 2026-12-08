@@ -13,5 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Documentation: design plan, architecture, testing guide, user guide and provider skeletons, contributing guide, security policy.
 - Architecture decision records 0001 to 0014 (MADR format).
 - GPL-3.0-or-later license.
+- UI shell (M4): three-pane `AdwNavigationSplitView` window (sidebar, virtualized message list, reader) that collapses to one pane below 720 px, Blueprint templates, light/dark theming with the system accent color, empty states, undo toasts, `F5` / `Ctrl+Z` / arrow-key navigation.
+- Account setup dialog: e-mail, detected server settings (editable), password or "Sign in with Google/Microsoft", connection test.
+- `Backend` and `AccountSetupService` traits (the seam to the sync and auth crates) and an in-memory demo backend (`tailbox --demo`, `TAILBOX_DEMO=1`).
+- `tailbox --bench-startup`, `cargo xtask bench-startup` and `cargo xtask smoke`; results in `docs/perf/m4.md`.
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main

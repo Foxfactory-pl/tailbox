@@ -8,6 +8,7 @@
 //! - [`vm`]: pure view-models mapping a [`Snapshot`] to display data.
 //! - [`ui`]: GTK widgets; thin glue only, excluded from the coverage gate.
 #![deny(missing_docs)]
+#![cfg_attr(test, allow(clippy::assert_is_empty))]
 
 pub mod backend;
 pub mod bench;

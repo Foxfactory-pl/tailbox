@@ -1,9 +1,21 @@
 //! GTK widgets: thin glue between view-models and GTK. Excluded from the coverage gate.
 //!
 //! Rules: no business logic here. A widget reads a view-model and forwards user intents to the
-//! [`Dispatcher`](crate::store::Dispatcher) as core `Action`s.
+//! [`Dispatcher`] as core `Action`s.
 
-#![allow(missing_debug_implementations, missing_docs, unreachable_pub)]
+// GTK glue: signal handlers and template boilerplate trip several pedantic lints that would only
+// add noise here, and this module is where the app is allowed to print (benchmark report).
+#![allow(
+    missing_debug_implementations,
+    missing_docs,
+    unreachable_pub,
+    clippy::wildcard_imports,
+    clippy::print_stdout,
+    clippy::print_stderr,
+    clippy::too_many_lines,
+    clippy::needless_pass_by_value,
+    clippy::cast_precision_loss
+)]
 
 mod app;
 mod message_row;

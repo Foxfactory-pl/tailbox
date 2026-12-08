@@ -1,4 +1,4 @@
-//! [`EffectRunner`]: moves effects from the store to the [`Backend`] and events back.
+//! `EffectRunner`: moves effects from the store to the [`Backend`] and events back.
 //!
 //! The runner lives on the tokio runtime thread. The store (main thread) pushes [`Effect`]s into
 //! an `async-channel`; the runner forwards each to [`Backend::send`]. Backend events are copied

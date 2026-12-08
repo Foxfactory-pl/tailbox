@@ -108,3 +108,46 @@ One `AccountActor` per account, with a command connection and (when notification
 **Store.** `Store` implements both `MailRepository` and `SearchIndex` on one SQLite connection (WAL, file mode 0600). FTS5 rowids encode the message date (`date_seconds * 256 + slot`) so "newest first" and `before:`/`after:` are rowid ranges. Letters that `unicode61` cannot fold (`ł`, `đ`, `ø` ...) are folded in Rust on both sides. Prefix matching starts at 3 characters, and broad queries rank only the newest 5000 matches (see `docs/perf/m1.md`). `Store::index_many` indexes a batch in one transaction and is what the sync engine should use. `BodyCacheDir` keeps its own `index.sqlite` inside the cache directory.
 
 **MIME.** `build_message` is deterministic: the caller passes the date and a unique token, so no clock or RNG is used. Text parts are always quoted-printable, `format=flowed`. `Bcc` is never written to headers; use `envelope_recipients` for the SMTP envelope. `thread_key` is opaque (root Message-ID, or `subject:<normalised>`).
+
+## M4 implementation notes (UI shell, crate `tailbox`)
+
+**Layout of the crate.** `src/lib.rs` holds everything that runs without a display; GTK lives only under `src/ui/widgets/` (excluded from coverage, see [TESTING.md](TESTING.md)).
+
+| Module | Role |
+|---|---|
+| `store` | `Store` owns `Snapshot { app: AppState, folders, revision }`, runs the pure `reduce()`, forwards `Effect`s to the effect channel and notifies observers. `Dispatcher` wraps it for widgets and queues re-entrant dispatches (a GTK signal fired by a widget update may dispatch again). |
+| `backend` | The `Backend` trait, `BackendEvent`, `AccountSetupService` and their plain data types. This is the only seam to the engine. |
+| `runner` | `runner::spawn` runs two tiny tasks on the tokio runtime: effects from the store go to `Backend::send`, events from `Backend::events` go to the main thread. |
+| `runtime` | The background tokio runtime (ADR 0003). |
+| `demo` | `DemoBackend` (3 fake accounts, in-memory, `--demo` / `TAILBOX_DEMO=1`) and `UnwiredBackend` (no accounts, used without `--demo` until the real engine is wired in). |
+| `vm` | Pure view-models: `sidebar_vm`, `list_vm`, `reader_vm`, `setup::SetupModel`, plus formatting, colors and the list `diff`. |
+| `ui::widgets` | Window, rows, sidebar, reader and dialog glue; Blueprint templates are in `data/ui/*.blp`. |
+
+**Data flow in the app.**
+
+```
+ widget signal ──► Dispatcher::dispatch(Action) ──► Store ──► reduce() ──► Effects
+                                                       │                     │ async-channel
+                                  observers (render)◄──┘                     ▼
+                                                                    EffectRunner (tokio)
+                                                                             │ Backend::send(Effect)
+ glib main context ◄── async-channel ◄── Backend::events() ◄─────────────────┘
+        │ Dispatcher::apply(BackendEvent)
+        └──► Store (Action → reduce, Folders → snapshot)
+```
+
+Each snapshot change calls the window's `render`: it builds the view-models (`sidebar_vm`, `list_vm`, `reader_vm`), compares them with the previous ones and only touches widgets that changed. The message list model is *spliced* (`vm::diff`), never rebuilt, so scrolling survives updates. List rows are `glib::BoxedAnyObject`s carrying an immutable `RowVm`; the selection lives in the store (`NoSelection` plus `.selected` CSS class), so there is exactly one source of truth. A one-second timer sends `Action::Tick` (only while a toast or an undoable op exists), a one-minute timer refreshes relative times.
+
+### Plugging in the real backend
+
+Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. After M2 (`tailbox-sync`) and M3 (`tailbox-auth`) are merged:
+
+1. **Add the dependencies** `tailbox-sync` and `tailbox-auth` to `crates/tailbox/Cargo.toml` (they were removed from it in M4 to keep the branches independent).
+2. **Implement `Backend` for the sync handle** in a new `crates/tailbox/src/live.rs`:
+   - `send(&self, effect: Effect)`: forward to the sync handle (`Effect::Sync`, `FetchBody`, `EnqueueOp`, `CancelOp`, `ExecuteOp`, `Send`, `RunSearch`, `LoadMore`, `PersistSettings`, `Notify`, `ShowError`). It must not block; the handle's input channel is unbounded.
+   - `events(&self) -> Receiver<BackendEvent>`: wrap every event the handle emits. Events that are core `Action`s (`HeadersSynced`, `BodyFetched`, `OpSucceeded`, `OpFailed`, `ConnectivityChanged`, `IndexProgress`, `SearchResults`, `SendFinished`, ...) become `BackendEvent::Action(..)`. The folder list with counters becomes `BackendEvent::Folders { account, folders }` (`FolderInfo` is a `Mailbox` plus unread/total). The first event after start must be `Action::AccountsLoaded(accounts)` (and `Action::RestoreOps` for persisted ops), because the reducer only syncs accounts it knows.
+   - `setup(&self)`: return the adapter below.
+3. **Implement `AccountSetupService` over `tailbox-auth`'s `AccountSetup`**: `discover` maps to its autodiscovery (built-in table, ISPDB, manual fallback) and fills `Discovered { display_name, imap, smtp, auth, source }`; `test_password` and `sign_in_oauth` map to its password test and `OAuth2` (PKCE + loopback) flow; `finish` stores the secret in the keyring, persists the account in `config.toml`, tells the sync engine to start the account and makes it appear through `Action::AccountsLoaded`. Errors become `SetupError(String)` with a message that can be shown as is.
+4. **Select it in `ui::widgets::app::run`**: replace `UnwiredBackend::default()` by the live backend (keep `--demo`/`TAILBOX_DEMO` choosing `DemoBackend`). Load `FeatureFlags` from the config instead of `FeatureFlags::default()` and write them back on `Effect::PersistSettings`.
+
+Nothing else changes: view-models, store and widgets only see core types.

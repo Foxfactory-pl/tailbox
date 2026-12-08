@@ -922,7 +922,7 @@ mod tests {
             view: View::Unified,
             before: None,
         });
-        assert!(drain(&b).is_empty());
+        assert_eq!(drain(&b).len(), 0);
         b.send(Effect::LoadMore {
             view: View::mailbox(AccountId::new("personal"), "INBOX"),
             before: None,
@@ -954,6 +954,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::many_single_char_names)]
     fn discovery_by_domain() {
         let b = demo(0);
         let s = b.setup();
