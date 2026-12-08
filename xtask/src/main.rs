@@ -22,7 +22,7 @@ cargo xtask <task>
   deny      cargo deny check
   doc       cargo doc with warnings denied
   bench     criterion benchmarks (search p95 on 100k messages, tailbox-store)
-  it        Docker integration tests (stub until M2)
+  it        Docker integration tests: Dovecot + GreenMail (tests/it, needs docker + openssl)
   smoke     GTK smoke tests of the app (needs a display or xvfb-run)
   bench-startup  release build, 5 runs of `tailbox --demo --bench-startup` (time and RSS)
 ";
@@ -44,9 +44,9 @@ fn main() -> ExitCode {
         "deny" => run("cargo", &["deny", "check"]),
         "doc" => doc(),
         "bench" => run("cargo", &["bench", "-p", "tailbox-store"]),
+        "it" => it(),
         "smoke" => smoke(),
         "bench-startup" => bench_startup(),
-        "it" => stub("it", "Dovecot/GreenMail integration tests arrive with M2"),
         _ => {
             print!("{HELP}");
             return if task.is_empty() || task == "help" {
@@ -119,10 +119,133 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
-#[allow(clippy::unnecessary_wraps)] // keeps the task table uniform
-fn stub(name: &str, why: &str) -> Result<(), String> {
-    println!("xtask {name}: not implemented yet: {why}");
+fn run_in(dir: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
+    println!("$ {program} {}", args.join(" "));
+    let status = Command::new(program)
+        .args(args)
+        .current_dir(dir)
+        .envs(env.iter().copied())
+        .status()
+        .map_err(|e| format!("cannot start `{program}`: {e} (is it installed?)"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{program} {}` failed", args.join(" ")))
+    }
+}
+
+/// Throw-away CA plus a `localhost` server certificate (PEM for Dovecot, PKCS#12 for `GreenMail`).
+fn it_certs(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    let ext = dir.join("san.ext");
+    std::fs::write(&ext, "subjectAltName=DNS:localhost,IP:127.0.0.1\n")
+        .map_err(|e| format!("{}: {e}", ext.display()))?;
+    let o = |args: &[&str]| run_in(dir, "openssl", args, &[]);
+    o(&[
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=Tailbox IT CA",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.crt",
+    ])?;
+    o(&[
+        "req",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=localhost",
+        "-keyout",
+        "server.key",
+        "-out",
+        "server.csr",
+    ])?;
+    o(&[
+        "x509",
+        "-req",
+        "-in",
+        "server.csr",
+        "-CA",
+        "ca.crt",
+        "-CAkey",
+        "ca.key",
+        "-CAcreateserial",
+        "-days",
+        "2",
+        "-extfile",
+        "san.ext",
+        "-out",
+        "server.crt",
+    ])?;
+    o(&[
+        "pkcs12",
+        "-export",
+        "-in",
+        "server.crt",
+        "-inkey",
+        "server.key",
+        "-certfile",
+        "ca.crt",
+        "-name",
+        "greenmail",
+        "-passout",
+        "pass:changeit",
+        "-out",
+        "server.p12",
+    ])?;
+    // The containers run as other users; the key is throw-away test material.
+    for f in ["server.key", "server.p12", "server.crt", "ca.crt"] {
+        run_in(dir, "chmod", &["0644", f], &[])?;
+    }
     Ok(())
+}
+
+/// Integration tests against real servers in Docker (tests/it/README.md).
+fn it() -> Result<(), String> {
+    let root = workspace_root();
+    let certs = root.join("target/it/certs");
+    it_certs(&certs)?;
+    let certs_s = certs.to_string_lossy().into_owned();
+    let ca = certs.join("ca.crt").to_string_lossy().into_owned();
+    let compose = ["compose", "-f", "tests/it/docker-compose.yml"];
+    let env = [("TAILBOX_IT_CERTS", certs_s.as_str())];
+    let mut up = compose.to_vec();
+    up.extend(["up", "-d", "--wait"]);
+    run_in(&root, "docker", &up, &env)?;
+    let result = run_in(
+        &root,
+        "cargo",
+        &[
+            "nextest",
+            "run",
+            "-p",
+            "tailbox-sync",
+            "--test",
+            "it",
+            "--run-ignored",
+            "only",
+            "--test-threads",
+            "1",
+            "--no-capture",
+        ],
+        &[
+            ("TAILBOX_IT_CA", ca.as_str()),
+            // Real servers: allow far more than the unit-test 50 ms budget.
+            ("NEXTEST_PROFILE", "it"),
+        ],
+    );
+    let mut down = compose.to_vec();
+    down.extend(["down", "-v"]);
+    let stopped = run_in(&root, "docker", &down, &env);
+    result.and(stopped)
 }
 
 /// True when GTK4 and libadwaita development files are visible to pkg-config.

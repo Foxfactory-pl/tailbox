@@ -226,3 +226,79 @@ Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. Af
 4. **Select it in `ui::widgets::app::run`**: replace `UnwiredBackend::default()` by the live backend (keep `--demo`/`TAILBOX_DEMO` choosing `DemoBackend`). Load `FeatureFlags` from the config instead of `FeatureFlags::default()` and write them back on `Effect::PersistSettings`.
 
 Nothing else changes: view-models, store and widgets only see core types.
+
+## M2 implementation notes (sync)
+
+`tailbox-sync` turns reducer effects into IMAP/SMTP traffic and reports back with runtime-event
+actions. Module rustdoc has the full algorithms; this is the map.
+
+```
+ GTK thread                        tokio runtime thread
+ ──────────                        ─────────────────────────────────────────────────────────
+ reduce() ─ Effect ─► SyncHandle ─► dispatcher ─┬─► AccountActor (one per account) ──┐
+    ▲                  (sync, non-              │     command session: SyncEngine,   │
+    │                   blocking)               │     OpExecutor, Outbox             │
+    │                                           │     IDLE task (2nd session, INBOX) │
+    │                                           ├─► SearchIndex (RunSearch)          │
+    │                                           └─► MailRepository (LoadMore)        │
+    └──── Action ◄── async_channel ◄── EventSink ◄────────────────────────────────────┘
+```
+
+**App-facing API** (`tailbox_sync::runtime`). `SyncRuntime::start(RuntimeDeps)` (inside the tokio
+runtime) returns the runtime and the `async_channel::Receiver<Action>` the GTK main loop reads.
+`SyncHandle` is `Clone + Send + Sync` and every method is synchronous and non-blocking:
+`add_account(AccountWiring { account, imap: Arc<dyn ImapConnector>, smtp: Arc<dyn SmtpPort> })`,
+`remove_account`, `apply(effect) -> Result<(), Effect>` (returns `Notify`, `PersistSettings`,
+`ShowError` as `Err` for the UI to handle) and `set_metered(bool)`. `Action::RestoreOps` is always
+the first event. Production wiring: `TlsImapConnector::new(account.imap, auth)` and
+`LettreSmtp::new(account.smtp, auth)`, where `auth` is the account's `AuthProvider` from
+`tailbox-auth`; storage ports come from `tailbox-store`; `MemoryOutbox` (or a persistent
+`OutboxStore`) for unsent mail.
+
+**Account actor** (`actor`). One tokio task per account, one `select!` loop:
+`Disconnected → Connecting → Online → (retryable error) Backoff → Connecting`, with jittered
+exponential backoff (1 s to 5 min, seeded by the account id) and `ConnectivityChanged` on each
+transition. On connect it runs `sync_all`, then due ops and the outbox. Priority inside the loop:
+commands, then due ops/outbox, then one back-fill batch, then one index batch, so body fetches and
+ops never wait behind the index. Sessions are wrapped in a watcher that notices the first
+`Offline`/`Transient`/`Auth` error (the op executor swallows errors), which drops the session.
+A second task holds an IDLE session on INBOX (re-issued every 25 min, its own backoff); a change
+triggers `sync_mailbox(INBOX, new_mail = true)`. Without IDLE the actor polls every 5 min. Sync
+requests are coalesced per actor.
+
+**Sync engine** (`engine`). Given an authenticated `ImapPort` and capabilities:
+folder sync (SPECIAL-USE, then the localized name table in `roles`), header sync (new UIDs from
+the `UIDNEXT` range; flags via `CHANGEDSINCE` with CONDSTORE, chunked `UID FETCH (FLAGS)`
+without; expunges via QRESYNC `VANISHED` or a `UID SEARCH ALL` diff; UIDVALIDITY change resets
+the folder), back-fill of older headers in batches, and the resumable initial index: newest
+first, 200 UIDs per batch, `fetch_text_parts` only, checkpoint after every batch, throttled,
+paused by `set_metered(true)`, Gmail indexes only All Mail with `X-GM-MSGID` dedupe, Trash and
+Junk only when enabled. New mail arriving after the index started is indexed during header sync.
+
+**Operations** (`ops`). `EnqueueOp` persists the op and holds it; nothing reaches the server
+until `ExecuteOp` (or a safety net at `not_before + 10 s`); `CancelOp` removes it, so **an undo
+inside the 5 s window sends zero commands**. Restored ops run after `not_before`. Semantics:
+delete moves to Trash (expunge when already in Trash), archive moves to Archive (Gmail: remove
+the `\Inbox` label), spam/not-spam set `$Junk`/`$NotJunk` and move, read/star store flags.
+Offline errors retry forever with backoff; transient ones up to 8 times; anything else emits
+`OpFailed { retryable: false }` and the reducer reverts.
+
+**Sending** (`send`). The outbox builds each message once with `tailbox-mime` (stable Message-ID
+across retries), sends with `lettre`, then `APPEND`s to Sent except for Gmail and Outlook. Mail
+written offline waits and is sent after reconnect.
+
+**Adapters.** `imap::TlsImapConnector` / `ImapSession` on `async-imap` + `tokio-rustls` +
+`rustls-platform-verifier` (implicit TLS or STARTTLS, never plaintext; LOGIN or XOAUTH2;
+`VANISHED`, `APPENDUID`, `X-GM-MSGID` parsed from raw responses; modified UTF-7 folder names).
+`smtp::LettreSmtp` on `lettre` (TLS or required STARTTLS; PLAIN/LOGIN or XOAUTH2). Both map
+errors to `PortError` kinds so callers can tell retry from revert.
+
+**Additions to `tailbox-core` in M2** (all additive): `ImapPort::{fetch_flags,
+fetch_changes_since, gmail_message_ids, gmail_remove_labels}` with default implementations,
+`MailboxChanges`, `Flags::NOT_JUNK`, FakeImap support for them, and
+`FakeRepository::with_index`.
+
+**Known limits.** The outbox has no persistent store in `tailbox-store` yet (`OutboxStore` is a
+port; `MemoryOutbox` loses unsent mail on exit). A failed `APPEND` to Sent is not retried. With
+IDLE on, folders other than INBOX sync only on reconnect or an explicit `Sync`. The first sync
+after connecting runs before body fetches are served.

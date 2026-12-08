@@ -22,5 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Account setup dialog: e-mail, detected server settings (editable), password or "Sign in with Google/Microsoft", connection test.
 - `Backend` and `AccountSetupService` traits (the seam to the sync and auth crates) and an in-memory demo backend (`tailbox --demo`, `TAILBOX_DEMO=1`).
 - `tailbox --bench-startup`, `cargo xtask bench-startup` and `cargo xtask smoke`; results in `docs/perf/m4.md`.
+- Sync engine (`tailbox-sync`, M2): `SyncRuntime`/`SyncHandle` for the app's effect runner, one `AccountActor` per account with reconnect backoff and IDLE, folder/header/flag sync with CONDSTORE and QRESYNC, resumable initial full-text index (text parts only, Gmail All Mail with `X-GM-MSGID` dedupe), op queue with the 5 s undo window, outbox with `APPEND` to Sent, IMAP adapter (`async-imap`, rustls, STARTTLS, XOAUTH2) and SMTP adapter (`lettre`).
+- `cargo xtask it`: integration tests against Dovecot and GreenMail in Docker.
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main

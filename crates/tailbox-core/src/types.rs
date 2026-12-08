@@ -297,6 +297,8 @@ impl Flags {
     pub const DRAFT: Self = Self(1 << 4);
     /// `$Junk`
     pub const JUNK: Self = Self(1 << 5);
+    /// `$NotJunk` (set when the user marks a message as not spam).
+    pub const NOT_JUNK: Self = Self(1 << 6);
 
     /// True when every bit of `other` is set.
     pub const fn contains(self, other: Self) -> bool {
@@ -330,6 +332,7 @@ impl Flags {
             "\\deleted" => Some(Self::DELETED),
             "\\draft" => Some(Self::DRAFT),
             "$junk" | "junk" => Some(Self::JUNK),
+            "$notjunk" | "notjunk" | "nonjunk" => Some(Self::NOT_JUNK),
             _ => None,
         }
     }
@@ -342,6 +345,7 @@ impl Flags {
             (Self::DELETED, "\\Deleted"),
             (Self::DRAFT, "\\Draft"),
             (Self::JUNK, "$Junk"),
+            (Self::NOT_JUNK, "$NotJunk"),
         ]
         .into_iter()
         .filter(|(f, _)| self.contains(*f))
@@ -484,4 +488,30 @@ pub struct DraftAttachment {
     pub content_type: String,
     /// Content.
     pub data: Vec<u8>,
+}
+
+#[cfg(test)]
+mod flag_name_tests {
+    use super::Flags;
+
+    #[test]
+    fn imap_names_round_trip() {
+        let all = Flags::SEEN
+            | Flags::ANSWERED
+            | Flags::FLAGGED
+            | Flags::DELETED
+            | Flags::DRAFT
+            | Flags::JUNK
+            | Flags::NOT_JUNK;
+        let names = all.to_imap();
+        assert_eq!(names.len(), 7);
+        let back = names
+            .iter()
+            .filter_map(|n| Flags::from_imap(n))
+            .fold(Flags::EMPTY, Flags::with);
+        assert_eq!(back, all);
+        assert_eq!(Flags::from_imap("$NotJunk"), Some(Flags::NOT_JUNK));
+        assert_eq!(Flags::from_imap("NonJunk"), Some(Flags::NOT_JUNK));
+        assert_eq!(Flags::from_imap("$Phishing"), None);
+    }
 }

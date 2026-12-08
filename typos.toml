@@ -2,5 +2,14 @@
 # Polish words used in test fixtures / folder-name heuristics
 "Wysłane" = "Wysłane"
 "Relm" = "Relm"
+# M2 sync: localized folder names (roles table) and fragments of modified UTF-7 / base64
+# in IMAP and SMTP transcripts
+"elementy" = "elementy"
+"elemente" = "elemente"
+"archiv" = "archiv"
+"courrier" = "courrier"
+"ane" = "ane"
+"fo" = "fo"
+"ue" = "ue"
 [files]
 extend-exclude = ["Cargo.lock", "**/corpus/**"]
