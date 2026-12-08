@@ -67,7 +67,7 @@ If autodiscovery finds nothing, enter the IMAP and SMTP host, port and security 
 
 Select a message to read it. The reading pane's header bar has buttons for **Archive**, **Delete**, **Mark as Spam** (or **Not Spam** in Junk) and **Mark as Read / Unread**, plus **Reply**, **Reply to All** and **Forward**. Right-click a message in the list for the same actions; only the ones that apply are shown (no Archive inside Archive, Not Spam only in Junk).
 
-Every action takes effect at once and can be undone for 5 seconds: a toast such as "Moved to Trash · Undo" (or "3 messages archived · Undo") appears at the bottom, and its **Undo** button or `Ctrl+Z` brings the messages back. Nothing reaches the server before the toast is gone; closing the toast early sends the change right away. If the server later refuses a change for good, the messages come back and an error toast says why.
+Every action takes effect at once and can be undone for 5 seconds: a toast such as "Moved to Trash · Undo" (or "3 messages archived · Undo") appears at the bottom, and its **Undo** button or `Ctrl+Z` brings the messages back. Only one toast is shown at a time: the next action replaces it at once instead of queueing behind it, so only the latest action can be undone, and the earlier ones are sent to the server as soon as they are replaced. Nothing reaches the server before the toast is gone; closing the toast early sends the change right away. If the server later refuses a change for good, the messages come back and an error toast says why.
 
 Deleting a message that is already in **Trash** removes it for good, so Tailbox asks first.
 
@@ -84,7 +84,7 @@ When you delete or move the message you are reading, the next one opens.
 | Keys | Action |
 |---|---|
 | `Delete` | Delete the selected message |
-| `Ctrl+Z` | Undo the last action (while its toast is visible) |
+| `Ctrl+Z` | Undo the latest action (while its toast is visible; an earlier one was replaced and is already sent) |
 | `Ctrl+N` / `Ctrl+R` / `Ctrl+Shift+R` / `Ctrl+L` | New message / reply / reply to all / forward |
 | `F5` | Sync |
 | `Up` / `Down` (in the list), `Alt+Up` / `Alt+Down` | Previous / next message |

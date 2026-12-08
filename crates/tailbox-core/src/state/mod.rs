@@ -31,6 +31,10 @@
 //!   their flags), removes the toast and the op and emits `Effect::CancelOp`.
 //! * `Action::Tick(now)` with `now >= not_before` moves the op to [`OpPhase::Executing`],
 //!   drops the toast and emits `Effect::ExecuteOp`. Dismissing the toast commits early.
+//! * Only one action's toasts are shown: a step that pushes a toast (a new action, an error, a
+//!   sent message) removes the toasts of earlier steps instead of queueing behind them. A
+//!   replaced undo toast commits its op like a dismissal, so only the latest action can be
+//!   undone; the toasts of one multi-account action stay together.
 //! * `OpSucceeded` forgets the op. `OpFailed { retryable: true }` keeps it (attempts + 1; the
 //!   runtime does the backoff). A permanent failure reverts the rows, shows an error toast and
 //!   emits `Effect::CancelOp`.
@@ -132,6 +136,7 @@ pub const TOAST_MS: i64 = 6_000;
 /// Pure and deterministic; see the [module documentation](self) for the data flow.
 pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
     let mut fx = Vec::new();
+    let first_new_toast = state.next_toast_id;
     match action {
         Action::SelectView(view) => select_view(state, &view, &mut fx),
         Action::Refresh => {
@@ -207,7 +212,25 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
         Action::SendFinished(id) => send_finished(state, id),
         Action::SendFailed { id, error } => send_failed(state, id, error, &mut fx),
     }
+    replace_old_toasts(state, first_new_toast, &mut fx);
     fx
+}
+
+/// One toast at a time: when this reduce step pushed toasts (ids from `first_new`), every toast
+/// from earlier steps goes. A replaced undo toast commits its op at once (toast gone = op
+/// committed, as for [`dismiss_toast`]), so only the newest action stays undoable. Toasts pushed
+/// in the same step (one per account of a multi-account op) stay together.
+fn replace_old_toasts(state: &mut AppState, first_new: u64, fx: &mut Vec<Effect>) {
+    if state.next_toast_id == first_new {
+        return;
+    }
+    let (new, old): (Vec<Toast>, Vec<Toast>) = std::mem::take(&mut state.toasts)
+        .into_iter()
+        .partition(|t| t.id.0 >= first_new);
+    state.toasts = new;
+    for op in old.into_iter().filter_map(|t| t.op_id) {
+        release_op(state, op, fx);
+    }
 }
 
 // ---- helpers --------------------------------------------------------------------------------

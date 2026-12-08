@@ -1,6 +1,10 @@
 //! Toasts: titles and Undo buttons derived from the core `toasts` state, and the sync between
 //! that state and the `AdwToast`s on screen.
 //!
+//! Only one action's toasts exist at a time: core replaces the toasts of earlier steps when a
+//! new one is pushed (a replaced undo toast commits its op), so [`toast_sync`] dismisses the old
+//! toast and shows the new one, and [`latest_undo`] is the only undoable action.
+//!
 //! Core owns the lifetime: an undo toast lives until its op leaves the undo window
 //! ([`tailbox_core::UNDO_WINDOW_MS`], 5 s; `Action::Tick` removes it) and other toasts for
 //! [`tailbox_core::state::TOAST_MS`]. The widgets show toasts with an infinite timeout and only
@@ -177,11 +181,6 @@ mod tests {
         let mut s = snap(MailboxRole::Inbox);
         op(&mut s, OpKind::Archive, vec![id(1), id(2)]);
         assert_eq!(toast_vms(&s)[0].title, "2 messages archived");
-        op(&mut s, OpKind::Delete, vec![id(3)]);
-        let vms = toast_vms(&s);
-        assert_eq!(vms[1].title, "Moved to Trash");
-        // Ctrl+Z undoes the newest.
-        assert_eq!(latest_undo(&s), vms[1].undo);
     }
 
     #[test]
@@ -190,7 +189,9 @@ mod tests {
         op(&mut s, OpKind::Delete, vec![id(1)]);
         assert_eq!(toast_vms(&s)[0].title, "Deleted permanently");
         op(&mut s, OpKind::Delete, vec![id(2), id(3)]);
-        assert_eq!(toast_vms(&s)[1].title, "2 messages deleted permanently");
+        let vms = toast_vms(&s);
+        assert_eq!(vms.len(), 1);
+        assert_eq!(vms[0].title, "2 messages deleted permanently");
     }
 
     #[test]
@@ -214,6 +215,41 @@ mod tests {
         let vms = toast_vms(&s);
         assert_eq!(vms[0].title, "Marked as spam failed: no Junk folder");
         assert_eq!(vms[0].button_label(), None);
+        assert_eq!(latest_undo(&s), None);
+    }
+
+    #[test]
+    fn a_new_action_replaces_the_toast_and_only_it_is_undoable() {
+        let mut s = snap(MailboxRole::Inbox);
+        op(&mut s, OpKind::Archive, vec![id(1), id(2)]);
+        let first = toast_vms(&s);
+        op(&mut s, OpKind::Delete, vec![id(3)]);
+        let vms = toast_vms(&s);
+        assert_eq!(vms.len(), 1);
+        assert_eq!(vms[0].title, "Moved to Trash");
+        // Ctrl+Z undoes the newest, the only undoable one.
+        assert_eq!(latest_undo(&s), vms[0].undo);
+        assert_ne!(first[0].undo, vms[0].undo);
+        // The screen swaps the old toast for the new one.
+        let sync = toast_sync(&[first[0].id], &vms);
+        assert_eq!(sync.dismiss, vec![first[0].id]);
+        assert_eq!(sync.show, vms);
+    }
+
+    #[test]
+    fn an_error_toast_replacing_an_undo_toast_leaves_nothing_to_undo() {
+        let mut s = snap(MailboxRole::Inbox);
+        op(&mut s, OpKind::Delete, vec![id(1)]);
+        reduce(
+            &mut s.app,
+            Action::SyncFailed {
+                account: AccountId::new("a"),
+                error: "boom".into(),
+            },
+        );
+        let vms = toast_vms(&s);
+        assert_eq!(vms.len(), 1);
+        assert_eq!(vms[0].title, "Sync failed: boom");
         assert_eq!(latest_undo(&s), None);
     }
 
