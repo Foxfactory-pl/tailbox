@@ -323,3 +323,37 @@ sends the mail again. A permanent failure, no Sent folder or no session drops th
 **Known limits.** With
 IDLE on, folders other than INBOX sync only on reconnect or an explicit `Sync`. The first sync
 after connecting runs before body fetches are served.
+
+## M6: search UI and notifications
+
+**Search pipeline.** The search box (`ui/search/mod.rs`, `SearchController`) feeds every change to
+`vm::search::Debouncer`, a pure state machine on injected timestamps (80 ms quiet time; clearing is
+immediate; retyping the text already searched cancels the pending change). When it fires, the
+controller dispatches `Action::Search(text)`. The reducer parses the text with `parse_query`
+(`tailbox-core::query`, unchanged since M1) and emits `Effect::RunSearch`; the runtime runs the FTS5
+query on the blocking pool and answers `SearchResults` (ids, best first) followed by
+`SearchSummaries` (`MailRepository::get_messages` for the top 200 hits). `AppState.search` keeps
+`results` and `summaries`; stale answers (text no longer current) are dropped. No store change was
+needed: the M1 query API already covers every filter.
+
+**Results in the list.** `vm::list::list_vm` returns `vm::search::search_list` whenever the search
+state is not `Idle`: rows in rank order with `subject_markup` / `preview_markup` (Pango markup,
+matches in a translucent marker; text is escaped), account stripes when there are several accounts,
+the `No Results` / `Search Failed` pages. `vm::search::visible_items` is the single answer to "which
+messages does the list show", used by arrow-key navigation, action targets and "next after removal",
+so those work on search results too. The window feeds search rows to `ListMotion::show_static` (no
+leave/insert animation while typing); picking a folder closes search.
+
+**IDLE.** Unchanged from M2: `actor/idle.rs` holds the second connection (IDLE on the Inbox, re-issued
+every 25 min, jittered reconnect backoff of its own) and asks the actor for
+`SyncMailbox { new_mail: true }`; without the IDLE capability the actor polls. M6 adds an
+integration test with a 5 s bound.
+
+**Notifications.** The reducer, which already honours the `notifications` switch and skips known
+and read messages, emits `Effect::NewMail(Vec<MessageSummary>)` (the UI effect that replaced
+`Notify(String)` for mail). Whether the user is already looking at the mail is window state, so the
+decision is made on the UI side by the pure `vm::notify::plan(mail, WindowFocus)`: messages the
+focused window already shows (Unified Inbox, or that account's folder) are dropped; one message
+gets sender and subject, several are grouped; the click target is encoded for the
+`app.open-message` action (`OpenTarget::encode/decode`). `ui/widgets/app.rs` turns the plan into a
+`gio::Notification`; the id is per account so a newer group replaces the older one.

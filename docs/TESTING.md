@@ -114,3 +114,19 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
   throw-away CA in `target/it/certs`, starts `tests/it/docker-compose.yml`, runs them with the
   nextest profile `it` (generous timeouts) and stops the containers. See
   [tests/it/README.md](../tests/it/README.md).
+
+## M6 additions
+
+- `vm::search` tests drive the `Debouncer` with plain timestamps (no timers) and build snapshots
+  with the real reducer: ranking order, highlighting (escaping, case, Polish letters, overlaps),
+  empty/failed pages, arrow-key navigation over results.
+- `vm::notify` tests cover the whole decision table: single, grouped, abbreviated senders, focused
+  vs. unfocused window, other folder/account, text sanitising, and the `OpenTarget` round trip with
+  malformed input.
+- The demo backend's search (`DemoBackend`) is tested against the same parser output as the real
+  index (filters, dates, case), because `--demo` and the screenshots rely on it.
+- Integration: `runtime::idle_delivers_a_new_mail_event_within_five_seconds` (`cargo xtask it`)
+  appends a message to the Dovecot INBOX and requires a `HeadersSynced { new_mail: true }` within
+  5 s; the poll interval is minutes, so only IDLE can satisfy it.
+- `ui/search/` is GTK glue and, like `ui/widgets/`, is excluded from the coverage gate; its logic
+  lives in `vm::search`. `cargo xtask smoke` / `--screenshots` captures `search-{light,dark}.png`.

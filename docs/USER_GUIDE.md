@@ -81,9 +81,9 @@ When you delete or move the message you are reading, the next one opens.
 
 `Delete` and `Ctrl+Z` do nothing while you type in a text field (there they edit the text), and the window shortcuts are off while a dialog is open.
 
-**Single-key shortcuts** (off by default; turn on *Single-key shortcuts* in the optional features): `e` archive, `#` delete, `!` spam, `u` mark unread, `j` / `k` next / previous message, `/` search (arrives with the search milestone). They never fire while a text field has the keyboard.
+**Single-key shortcuts** (off by default; turn on *Single-key shortcuts* in the optional features): `e` archive, `#` delete, `!` spam, `u` mark unread, `j` / `k` next / previous message, `/` search. They never fire while a text field has the keyboard.
 
-`Ctrl+F` search is planned for the search milestone.
+`Ctrl+F` always opens the search box (it works while you type, and without single-key shortcuts).
 
 ## Writing messages
 
@@ -111,7 +111,41 @@ Search covers all indexed mail. The first time an account connects, Tailbox down
 | `has:attachment` | has an attachment |
 | `before:DATE` / `after:DATE` | date range |
 
-Trash and Spam are searched only if enabled in Settings. Exact date formats are to be completed.
+Trash and Spam are searched only if enabled in Settings.
+
+![Search, light](screenshots/search-light.png)
+
+### Searching (M6)
+
+Press `Ctrl+F` (or `/` with single-key shortcuts on), or the magnifier in the message list header, and start typing. Results follow your typing: Tailbox waits 80 ms after the last key before it searches. The list switches to *Search* with the number of results, best match first, matches marked in the subject and preview, and a coloured stripe per account when you have several. Open, reply to, archive or delete a result as in any folder. `Esc`, the magnifier, or choosing a folder in the sidebar leaves search and clears the box.
+
+Search always covers all accounts and all indexed folders, not just the one you were looking at.
+
+**Syntax reference**
+
+| You type | Matches |
+|---|---|
+| `invoice march` | all words, anywhere (from, to, subject, body, attachment names) (`inv` finds `invoice`, see below for short words) |
+| `"exact phrase"` | the words next to each other, in that order |
+| `from:anna` or `from:"anna kowalska"` | sender name or address |
+| `to:bob@example.com` | recipient name or address |
+| `subject:report` or `subject:"q3 report"` | words in the subject only |
+| `has:attachment` | messages with at least one attachment |
+| `after:2024-01-31` | dated on or after that day (UTC) |
+| `before:2024-02-29` | dated before that day (UTC) |
+
+Combine them freely; everything must match: `from:anna subject:"q3 report" has:attachment after:2024-01-01`. Keys are case-insensitive. Dates are `YYYY-MM-DD` (`YYYY/MM/DD` also works). Text that does not parse as a filter (an unknown key such as `foo:bar`, an impossible date, an empty value) is searched as a plain word, so a typo never produces an error. An unclosed quote runs to the end of the line. Single letters and two-letter words match whole words only; from three letters on they match as prefixes. `is:unread` is not supported yet.
+
+While the first index of an account is still running, older messages may be missing from the results; the line at the bottom of the sidebar shows the progress (*Indexing 12 400 / 48 000*).
+
+## Notifications
+
+New mail in an Inbox raises a desktop notification (on by default; *Desktop notifications* in the optional features). Tailbox keeps a second connection in IMAP IDLE on each Inbox, so a message shows up within seconds. A server without IDLE is polled every few minutes instead; if the connection drops, Tailbox reconnects with a growing, randomised delay.
+
+- One new message: the sender is the title and the subject the text. Several at once are grouped into one notification ("3 new messages", with the first senders).
+- No notification while Tailbox is the focused window and already shows the Unified Inbox or the Inbox the message arrived in. Another folder, another account or a window in the background still notifies.
+- Clicking a notification brings Tailbox forward and opens the message (for a group: the Unified Inbox).
+- Already-read messages, and mail found during the first back-fill, never notify.
 
 ## Optional features
 
