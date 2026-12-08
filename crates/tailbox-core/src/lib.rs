@@ -31,8 +31,9 @@ pub use features::FeatureFlags;
 pub use ops::{OpId, OpKind, PendingOp, UNDO_WINDOW_MS};
 pub use ports::{
     AuthProvider, BodyCache, BrowserLauncher, Capabilities, Clock, Credentials, Envelope, ImapPort,
-    IndexCheckpoint, IndexDoc, MailRepository, MailboxChanges, MailboxStatus, RemoteHeader,
-    RemoteMailbox, SearchIndex, Secret, SecretKey, SecretKind, SecretStore, SmtpPort,
+    IndexCheckpoint, IndexDoc, MailRepository, MailboxChanges, MailboxStatus, OutboxItem,
+    OutboxStore, RemoteHeader, RemoteMailbox, SearchIndex, Secret, SecretKey, SecretKind,
+    SecretStore, SmtpPort,
 };
 pub use query::parse_query;
 pub use search::{SearchQuery, Term};

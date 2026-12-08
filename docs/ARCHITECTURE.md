@@ -298,7 +298,14 @@ fetch_changes_since, gmail_message_ids, gmail_remove_labels}` with default imple
 `MailboxChanges`, `Flags::NOT_JUNK`, FakeImap support for them, and
 `FakeRepository::with_index`.
 
-**Known limits.** The outbox has no persistent store in `tailbox-store` yet (`OutboxStore` is a
-port; `MemoryOutbox` loses unsent mail on exit). A failed `APPEND` to Sent is not retried. With
+**Persistent outbox.** `OutboxStore` and `OutboxItem` live in `tailbox-core::ports` (re-exported
+from `tailbox_sync::outbox`, which keeps `MemoryOutbox` for tests); `tailbox-store`'s `Store`
+implements it on an `outbox` table (migration 0003), so unsent mail survives a restart and is
+re-sent once the runtime restores it. After a successful SMTP send the item stays in the table
+with `sent_copy` set to the raw message: a transient or offline `APPEND` failure is then retried
+with the usual backoff (own retry state, virtual time in tests), also after a restart, and never
+sends the mail again. A permanent failure, no Sent folder or no session drops the item.
+
+**Known limits.** With
 IDLE on, folders other than INBOX sync only on reconnect or an explicit `Sync`. The first sync
 after connecting runs before body fetches are served.

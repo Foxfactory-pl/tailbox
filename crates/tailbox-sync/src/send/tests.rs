@@ -293,6 +293,7 @@ async fn restore_loads_this_accounts_items() {
                 account,
                 draft: draft(),
                 attempts: 3,
+                sent_copy: None,
             })
             .unwrap();
     }
@@ -397,4 +398,133 @@ async fn resubmitting_replaces_the_item() {
     assert_eq!(f.run(caps()).await, ok());
     let raw = String::from_utf8_lossy(&f.env.smtp.sent()[0].1).into_owned();
     assert!(raw.contains("Second try"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn failed_append_is_retried_without_resending() {
+    let mut f = fixture();
+    f.env.imap.fail_next(PortError::Transient("busy".into()));
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    let s = f.run(caps()).await;
+    assert_eq!((s.succeeded, s.retrying), (1, 1));
+    assert_eq!(f.env.drain_events(), vec![Action::SendFinished(SendId(1))]);
+    // The delivered mail stays queued in its APPEND stage, persisted with its raw bytes.
+    let stored = f.stored();
+    assert_eq!(stored.len(), 1);
+    assert_eq!(stored[0].attempts, 1);
+    assert_eq!(stored[0].sent_copy.as_ref(), Some(&f.env.smtp.sent()[0].1));
+    assert_eq!(f.outbox.pending(), 1);
+
+    // Not due yet: nothing happens.
+    let wake = f.outbox.next_wakeup().unwrap();
+    assert!(wake > f.env.clock.now());
+    assert_eq!(f.run(caps()).await, RunSummary::default());
+    let wait = wake.as_millis() - f.env.clock.now().as_millis();
+    sleep(ms(wait.unsigned_abs())).await;
+
+    assert_eq!(f.run(caps()).await, RunSummary::default(), "no new send");
+    assert_eq!(f.env.smtp.sent().len(), 1, "SMTP is not repeated");
+    assert_eq!(f.env.imap.uids("Sent"), vec![1]);
+    assert_eq!(f.env.drain_events(), vec![], "no second SendFinished");
+    assert_eq!(f.stored(), vec![]);
+    assert_eq!(f.outbox.pending(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn offline_append_retries_until_the_session_is_back() {
+    let mut f = fixture();
+    f.env.imap.set_offline(true);
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    f.run(caps()).await;
+    for _ in 0..3 {
+        let wake = f.outbox.next_wakeup().unwrap();
+        sleep(ms(
+            (wake.as_millis() - f.env.clock.now().as_millis()).unsigned_abs()
+        ))
+        .await;
+        let s = f.run(caps()).await;
+        assert_eq!(s.retrying, 1);
+    }
+    f.env.imap.set_offline(false);
+    let wake = f.outbox.next_wakeup().unwrap();
+    sleep(ms(
+        (wake.as_millis() - f.env.clock.now().as_millis()).unsigned_abs()
+    ))
+    .await;
+    f.run(caps()).await;
+    assert_eq!(f.env.smtp.sent().len(), 1);
+    assert_eq!(f.env.imap.uids("Sent"), vec![1]);
+    assert_eq!(f.stored(), vec![]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn permanent_append_failure_is_dropped_without_resending() {
+    let mut f = fixture();
+    f.env
+        .imap
+        .fail_next(PortError::Permanent("NO [OVERQUOTA]".into()));
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    assert_eq!(f.run(caps()).await, ok());
+    assert_eq!(f.stored(), vec![]);
+    assert_eq!(f.outbox.next_wakeup(), None);
+    assert_eq!(f.run(caps()).await, RunSummary::default());
+    assert_eq!(f.env.smtp.sent().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn append_gives_up_after_the_transient_limit() {
+    let mut env = TestEnv::new();
+    env.settings.max_transient_attempts = 2;
+    let mut f = fixture_with(env);
+    f.env.imap.fail_always(PortError::Transient("busy".into()));
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    f.run(caps()).await;
+    let wake = f.outbox.next_wakeup().unwrap();
+    sleep(ms(
+        (wake.as_millis() - f.env.clock.now().as_millis()).unsigned_abs()
+    ))
+    .await;
+    assert_eq!(f.run(caps()).await, RunSummary::default());
+    assert_eq!(f.stored(), vec![]);
+    assert_eq!(f.env.smtp.sent().len(), 1);
+    assert_eq!(f.env.drain_events(), vec![Action::SendFinished(SendId(1))]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn pending_append_survives_a_restart_without_resending() {
+    let mut f = fixture();
+    f.env.imap.fail_next(PortError::Transient("busy".into()));
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    f.run(caps()).await;
+    f.env.drain_events();
+    // "Restart": a new outbox over the same store; the SMTP side already has the mail.
+    let mut again = Outbox::new(f.env.ctx(), Arc::new(f.store.clone()));
+    assert_eq!(again.restore().await.unwrap(), 1);
+    let imap: &dyn ImapPort = &f.env.imap;
+    let s = again.run_due(&f.env.smtp, Some(imap), Some(&caps())).await;
+    assert_eq!(s, RunSummary::default());
+    assert_eq!(f.env.smtp.sent().len(), 1, "mail is not sent twice");
+    assert_eq!(f.env.imap.uids("Sent"), vec![1]);
+    assert_eq!(f.env.drain_events(), vec![]);
+    assert_eq!(f.stored(), vec![]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn unsent_mail_survives_a_restart_and_is_sent_once() {
+    let mut f = fixture();
+    f.env.smtp.set_offline(true);
+    f.outbox.submit(SendId(1), draft()).await.unwrap();
+    f.run(caps()).await;
+    assert_eq!(f.stored().len(), 1);
+    drop(f.outbox);
+    f.env.smtp.set_offline(false);
+    let mut again = Outbox::new(f.env.ctx(), Arc::new(f.store.clone()));
+    assert_eq!(again.restore().await.unwrap(), 1);
+    let imap: &dyn ImapPort = &f.env.imap;
+    assert_eq!(
+        again.run_due(&f.env.smtp, Some(imap), Some(&caps())).await,
+        ok()
+    );
+    assert_eq!(f.env.smtp.sent().len(), 1);
+    assert_eq!(f.env.drain_events(), vec![Action::SendFinished(SendId(1))]);
 }

@@ -1,35 +1,14 @@
 //! Persistence port for messages waiting to be sent (DESIGN.md §2.5 step 6).
 //!
-//! `tailbox-core` has no outbox table yet, so the port lives here. [`MemoryOutbox`] keeps the
-//! queue for the lifetime of the process; the app can supply a persistent implementation.
+//! The port ([`OutboxStore`], [`OutboxItem`]) lives in `tailbox-core` and is re-exported here;
+//! `tailbox-store` implements it durably. [`MemoryOutbox`] keeps the queue for the lifetime of
+//! the process (tests, previews).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use tailbox_core::state::SendId;
-use tailbox_core::{AccountId, Draft, PortResult};
-
-/// A message in the outbox.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct OutboxItem {
-    /// Correlation id from `Effect::Send`.
-    pub id: SendId,
-    /// Sending account.
-    pub account: AccountId,
-    /// The message.
-    pub draft: Draft,
-    /// Failed delivery attempts so far.
-    pub attempts: u32,
-}
-
-/// Storage of [`OutboxItem`]s.
-pub trait OutboxStore: Send + Sync + std::fmt::Debug {
-    /// Insert or replace an item (by id).
-    fn save(&self, item: &OutboxItem) -> PortResult<()>;
-    /// Items of an account, by id.
-    fn load(&self, account: &AccountId) -> PortResult<Vec<OutboxItem>>;
-    /// Remove an item (no error when absent).
-    fn remove(&self, id: SendId) -> PortResult<()>;
-}
+use tailbox_core::{AccountId, PortResult};
+pub use tailbox_core::{OutboxItem, OutboxStore};
 
 /// In-memory [`OutboxStore`]; clones share the queue.
 ///
@@ -38,7 +17,7 @@ pub trait OutboxStore: Send + Sync + std::fmt::Debug {
 /// use tailbox_sync::outbox::{MemoryOutbox, OutboxItem, OutboxStore};
 /// let o = MemoryOutbox::default();
 /// let a = AccountId::new("a");
-/// o.save(&OutboxItem { id: SendId(1), account: a.clone(), draft: Draft::default(), attempts: 0 }).unwrap();
+/// o.save(&OutboxItem { id: SendId(1), account: a.clone(), draft: Draft::default(), attempts: 0, sent_copy: None }).unwrap();
 /// assert_eq!(o.load(&a).unwrap().len(), 1);
 /// o.remove(SendId(1)).unwrap();
 /// assert!(o.load(&a).unwrap().is_empty());
@@ -80,6 +59,7 @@ impl OutboxStore for MemoryOutbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tailbox_core::Draft;
 
     #[test]
     fn filters_by_account_and_replaces() {
@@ -90,6 +70,7 @@ mod tests {
             account: acc.clone(),
             draft: Draft::default(),
             attempts,
+            sent_copy: None,
         };
         o.save(&item(1, &a, 0)).unwrap();
         o.save(&item(2, &b, 0)).unwrap();

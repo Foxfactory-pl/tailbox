@@ -64,7 +64,7 @@
 //!
 //! The outbox runs only while the IMAP command session is up. A message submitted offline
 //! waits and is sent right after the reconnect. Sending over SMTP while IMAP is down would
-//! lose the copy to Sent (the outbox does not retry the `APPEND` later), and IMAP being down
+//! lose the copy to Sent (a failed `APPEND` is retried, but only while a session is up), and IMAP being down
 //! almost always means the network is down for SMTP too.
 //!
 //! # Push and poll

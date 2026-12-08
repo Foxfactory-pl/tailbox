@@ -651,6 +651,7 @@ async fn outbox_is_restored_when_the_actor_starts() {
                 ..Draft::default()
             },
             attempts: 1,
+            sent_copy: None,
         })
         .unwrap();
     let actor = AccountActor::new(

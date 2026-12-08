@@ -4,6 +4,8 @@
 //!   the core ports [`MailRepository`](tailbox_core::MailRepository) (header cache, sync
 //!   checkpoints, operation queue) and [`SearchIndex`](tailbox_core::SearchIndex) (FTS5
 //!   contentless-delete index with the `unicode61 remove_diacritics 2` tokenizer).
+//! - `Store` also implements [`OutboxStore`](tailbox_core::OutboxStore): unsent mail survives
+//!   a restart.
 //! - [`BodyCacheDir`] implements [`BodyCache`](tailbox_core::BodyCache): raw messages in
 //!   a sharded directory, LRU-capped, with its own small SQLite index file.
 //!
@@ -26,6 +28,7 @@
 mod body_cache;
 mod db;
 mod error;
+mod outbox;
 mod repo;
 mod search;
 

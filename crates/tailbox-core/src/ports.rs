@@ -5,8 +5,10 @@
 //! async callers wrap them in `spawn_blocking`. Every port is `Send + Sync`.
 
 use crate::search::SearchQuery;
+use crate::state::SendId;
 use crate::{
-    Flags, Mailbox, MailboxRole, MessageId, MessageSummary, OpId, PendingOp, PortResult, Timestamp,
+    AccountId, Draft, Flags, Mailbox, MailboxRole, MessageId, MessageSummary, OpId, PendingOp,
+    PortResult, Timestamp,
 };
 use async_trait::async_trait;
 use std::fmt;
@@ -398,4 +400,32 @@ pub trait BodyCache: Send + Sync {
     fn remove(&self, id: &MessageId) -> PortResult<()>;
     /// Current total size in bytes.
     fn size_bytes(&self) -> PortResult<u64>;
+}
+
+/// A message in the outbox: waiting for SMTP, or (when [`OutboxItem::sent_copy`] is set) sent
+/// and waiting for its copy to be appended to the Sent folder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutboxItem {
+    /// Correlation id from `Effect::Send`.
+    pub id: SendId,
+    /// Sending account.
+    pub account: AccountId,
+    /// The message.
+    pub draft: Draft,
+    /// Failed delivery (or `APPEND`) attempts so far.
+    pub attempts: u32,
+    /// Raw message already delivered over SMTP whose `APPEND` to Sent is still to be done.
+    /// `None` while the mail itself is unsent.
+    pub sent_copy: Option<Vec<u8>>,
+}
+
+/// Durable storage of [`OutboxItem`]s (DESIGN.md §2.5 step 6). Synchronous like the other
+/// storage ports.
+pub trait OutboxStore: Send + Sync + fmt::Debug {
+    /// Insert or replace an item (by id).
+    fn save(&self, item: &OutboxItem) -> PortResult<()>;
+    /// Items of an account, ordered by id.
+    fn load(&self, account: &AccountId) -> PortResult<Vec<OutboxItem>>;
+    /// Remove an item (no error when absent).
+    fn remove(&self, id: SendId) -> PortResult<()>;
 }

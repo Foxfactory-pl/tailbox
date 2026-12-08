@@ -20,9 +20,12 @@
 //!   time an item is tried (Message-ID domain from the sender's address, else the account's;
 //!   the unique token is `account.send-id.timestamp`, no RNG) and keeps the bytes, so every
 //!   retry sends the same message with the same `Message-ID` and `Date`.
-//! * Success removes the item, emits `Action::SendFinished` and, when [`needs_sent_copy`] and
-//!   an IMAP session is available, `APPEND`s the message to the Sent folder with `\Seen`. An
-//!   `APPEND` failure (or no session, or no Sent folder) is only logged.
+//! * Success emits `Action::SendFinished`. When [`needs_sent_copy`], the item is kept in its
+//!   `APPEND` stage ([`OutboxItem::sent_copy`] holds the raw message, persisted) and the message
+//!   is `APPEND`ed to the Sent folder with `\Seen`. A retryable `APPEND` failure is rescheduled
+//!   with the usual backoff and never sends the mail again, also not after a restart; a permanent
+//!   one (or no session, or no Sent folder) is logged and drops the item. Otherwise the item is
+//!   removed.
 //! * Retryable SMTP errors keep the item with exponential backoff and emit nothing: offline
 //!   retries are unlimited, `Transient`/`Auth` give up after `max_transient_attempts`. Giving
 //!   up, a permanent error or a build error removes the item and emits `Action::SendFailed`.
@@ -156,6 +159,7 @@ impl Outbox {
             account: self.ctx.account.id.clone(),
             draft,
             attempts: 0,
+            sent_copy: None,
         };
         let slot = self.slot(item.clone());
         self.slots.insert(id, slot);
@@ -226,6 +230,12 @@ impl Outbox {
             let Some(slot) = self.slots.get(&id) else {
                 continue;
             };
+            if slot.item.sent_copy.is_some() {
+                if self.run_append(id, imap).await {
+                    summary.retrying += 1;
+                }
+                continue;
+            }
             let built = match slot.built.clone() {
                 Some(b) => b,
                 None => match self.build(&slot.item, now) {
@@ -240,11 +250,21 @@ impl Outbox {
             };
             match smtp.send(&built.envelope, &built.raw).await {
                 Ok(()) => {
-                    self.slots.remove(&id);
-                    self.unpersist(id).await;
                     self.ctx.events.emit(Action::SendFinished(id));
                     summary.succeeded += 1;
-                    self.copy_to_sent(id, &built.raw, imap, caps).await;
+                    let wants_copy =
+                        needs_sent_copy(&self.ctx.account, &caps.copied().unwrap_or_default());
+                    if wants_copy {
+                        // Keep the item, now in its APPEND stage, so a failed APPEND is
+                        // retried (and survives a restart) without sending the mail again.
+                        self.begin_append(id, built.raw).await;
+                        if self.run_append(id, imap).await {
+                            summary.retrying += 1;
+                        }
+                    } else {
+                        self.slots.remove(&id);
+                        self.unpersist(id).await;
+                    }
                 }
                 Err(err) => {
                     if self.retry_later(id, built, &err).await {
@@ -289,25 +309,76 @@ impl Outbox {
         });
     }
 
-    /// `APPEND` a sent message to the Sent folder when the provider does not do it itself.
-    /// Every problem is logged and otherwise ignored: the message is already sent.
-    async fn copy_to_sent(
+    /// Switch a delivered item to its `APPEND` stage: remember the raw message, reset the
+    /// retry state and persist, so that a restart does not send the mail a second time.
+    async fn begin_append(&mut self, id: SendId, raw: Vec<u8>) {
+        let retry = Retry::new(&self.ctx.settings, id.0.wrapping_add(1));
+        let now = self.ctx.clock.now();
+        let Some(slot) = self.slots.get_mut(&id) else {
+            return;
+        };
+        slot.item.sent_copy = Some(raw);
+        slot.item.attempts = 0;
+        slot.retry = retry;
+        slot.due = now;
+        slot.built = None;
+        let item = slot.item.clone();
+        if let Err(e) = self.persist(item).await {
+            tracing::warn!(send = id.0, error = %e, "could not persist the pending copy to Sent");
+        }
+    }
+
+    /// Finish the `APPEND` stage of a delivered item: `APPEND` to the Sent folder, with
+    /// `\Seen`. Returns `true` when it failed retryably and was rescheduled. Anything else
+    /// that goes wrong (no session, no Sent folder, a permanent error, too many attempts) is
+    /// logged and drops the item: the message is already sent.
+    async fn run_append(&mut self, id: SendId, imap: Option<&dyn ImapPort>) -> bool {
+        let Some(raw) = self.slots.get(&id).and_then(|s| s.item.sent_copy.clone()) else {
+            return false;
+        };
+        let Err(Some(err)) = self.append_once(id, &raw, imap).await else {
+            self.slots.remove(&id);
+            self.unpersist(id).await;
+            return false;
+        };
+        let now = self.ctx.clock.now();
+        let at = self
+            .slots
+            .get_mut(&id)
+            .and_then(|slot| slot.retry.on_failure(Failure::of(&err), now));
+        let Some(at) = at else {
+            tracing::warn!(send = id.0, error = %err, "APPEND to Sent failed for good");
+            self.slots.remove(&id);
+            self.unpersist(id).await;
+            return false;
+        };
+        let Some(slot) = self.slots.get_mut(&id) else {
+            return false;
+        };
+        slot.due = at;
+        slot.item.attempts = slot.item.attempts.saturating_add(1);
+        let item = slot.item.clone();
+        tracing::info!(send = id.0, error = %err, retry_at = at.as_millis(), "APPEND to Sent failed, will retry");
+        if let Err(e) = self.persist(item).await {
+            tracing::warn!(send = id.0, error = %e, "could not persist APPEND attempts");
+        }
+        true
+    }
+
+    /// One `APPEND` attempt. `Ok(())`: done; `Err(None)`: impossible (logged, give up);
+    /// `Err(Some(e))`: the server refused.
+    async fn append_once(
         &self,
         id: SendId,
         raw: &[u8],
         imap: Option<&dyn ImapPort>,
-        caps: Option<&Capabilities>,
-    ) {
-        let caps = caps.copied().unwrap_or_default();
-        if !needs_sent_copy(&self.ctx.account, &caps) {
-            return;
-        }
+    ) -> Result<(), Option<PortError>> {
         let Some(imap) = imap else {
             tracing::warn!(
                 send = id.0,
                 "IMAP session down: sent message not copied to Sent"
             );
-            return;
+            return Err(None);
         };
         let repo = self.ctx.repo.clone();
         let account = self.ctx.account.id.clone();
@@ -315,15 +386,16 @@ impl Outbox {
             Ok(m) => m,
             Err(e) => {
                 tracing::warn!(send = id.0, error = %e, "could not look up the Sent folder");
-                return;
+                return Err(None);
             }
         };
         let Some(sent) = role_path(&self.ctx.account, &mailboxes, MailboxRole::Sent) else {
             tracing::warn!(send = id.0, "no Sent folder: sent message not copied");
-            return;
+            return Err(None);
         };
-        if let Err(e) = imap.append(&sent, Flags::SEEN, raw).await {
-            tracing::warn!(send = id.0, folder = %sent, error = %e, "APPEND to Sent failed");
-        }
+        imap.append(&sent, Flags::SEEN, raw)
+            .await
+            .map(drop)
+            .map_err(Some)
     }
 }

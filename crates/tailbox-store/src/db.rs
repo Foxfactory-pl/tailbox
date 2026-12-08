@@ -13,6 +13,7 @@ use std::time::Duration;
 const MIGRATION_LIST: &[M<'static>] = &[
     M::up(include_str!("../migrations/0001_schema.sql")),
     M::up(include_str!("../migrations/0002_search.sql")),
+    M::up(include_str!("../migrations/0003_outbox.sql")),
 ];
 
 /// Migrations of the main database.
