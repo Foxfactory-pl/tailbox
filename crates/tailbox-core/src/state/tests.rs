@@ -60,13 +60,28 @@ fn sync_msg(account: &str, mailbox: &str, msgs: Vec<MessageSummary>) -> Action {
     }
 }
 
-/// Accounts `a` and `b`, `a` inbox holding uids 1..=n, the view is `a`/INBOX.
+/// A page from the local cache for `view`.
+fn page(view: View, msgs: Vec<MessageSummary>, end_reached: bool) -> Action {
+    Action::PageLoaded {
+        view,
+        messages: msgs,
+        end_reached,
+    }
+}
+
+/// Accounts `a` and `b`, `a` inbox holding uids 1..=n, the view is `a`/INBOX. The local cache
+/// starts empty (both first pages arrive empty and complete), then a sync delivers the rows.
 fn loaded(n: u32) -> AppState {
     let mut s = AppState::default();
     reduce(&mut s, Action::AccountsLoaded(vec![acct("a"), acct("b")]));
     reduce(
         &mut s,
         Action::SelectView(View::mailbox(AccountId::new("a"), "INBOX")),
+    );
+    reduce(&mut s, page(View::Unified, vec![], true));
+    reduce(
+        &mut s,
+        page(View::mailbox(AccountId::new("a"), "INBOX"), vec![], true),
     );
     let rows = (1..=n).map(|u| row(&inbox("a", u), Flags::EMPTY)).collect();
     reduce(&mut s, sync_msg("a", "INBOX", rows));
@@ -118,11 +133,16 @@ fn accounts_loaded_syncs_every_account_and_shows_unified_loading() {
     assert_eq!(
         fx,
         vec![
+            Effect::LoadMore {
+                view: View::Unified,
+                before: None
+            },
             Effect::Sync(AccountId::new("a")),
             Effect::Sync(AccountId::new("b"))
         ]
     );
     assert!(s.lists[&View::Unified].loading);
+    assert!(s.lists[&View::Unified].paged);
 }
 
 #[test]
@@ -155,15 +175,16 @@ fn accounts_loaded_drops_state_of_removed_accounts() {
 #[test]
 fn select_view_table() {
     let a = AccountId::new("a");
+    // Effects: one Sync per affected account, plus the first page of a list not paged yet.
     let cases = [
         (View::Unified, 2, true),
-        (View::mailbox(a.clone(), "Archive"), 1, true),
+        (View::mailbox(a.clone(), "Archive"), 2, true),
         (View::mailbox(AccountId::new("zzz"), "INBOX"), 0, false),
     ];
-    for (view, syncs, switches) in cases {
+    for (view, effects, switches) in cases {
         let mut s = loaded(1);
         let fx = reduce(&mut s, Action::SelectView(view.clone()));
-        assert_eq!(fx.len(), syncs, "{view:?}");
+        assert_eq!(fx.len(), effects, "{view:?}");
         assert_eq!(s.selection.view == view, switches, "{view:?}");
     }
 }
@@ -222,6 +243,10 @@ fn equal_dates_are_ordered_by_id() {
 #[test]
 fn headers_synced_updates_unified_for_inbox_only() {
     let mut s = loaded(0);
+    reduce(
+        &mut s,
+        page(View::mailbox(AccountId::new("a"), "Archive"), vec![], true),
+    );
     reduce(
         &mut s,
         sync_msg("a", "INBOX", vec![row(&inbox("a", 1), Flags::EMPTY)]),
@@ -327,21 +352,135 @@ fn headers_synced_removes_vanished_messages_and_closes_reader() {
 }
 
 #[test]
-fn end_reached_is_per_mailbox_and_unified_needs_all_inboxes() {
-    let mut s = loaded(0);
-    let end = |acc: &str| Action::HeadersSynced {
-        account: AccountId::new(acc),
-        mailbox: "INBOX".into(),
-        messages: vec![],
-        removed: vec![],
-        end_reached: true,
-        new_mail: false,
-    };
-    reduce(&mut s, end("a"));
-    assert!(s.lists[&View::mailbox(AccountId::new("a"), "INBOX")].end_reached);
+fn only_a_page_from_the_cache_marks_a_list_complete() {
+    let mut s = AppState::default();
+    reduce(&mut s, Action::AccountsLoaded(vec![acct("a")]));
+    let a_inbox = View::mailbox(AccountId::new("a"), "INBOX");
+    reduce(&mut s, Action::SelectView(a_inbox.clone()));
+    // "Everything is cached" from a sync says nothing about what the list has loaded.
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![],
+            removed: vec![],
+            end_reached: true,
+            new_mail: false,
+        },
+    );
+    assert!(!s.lists[&a_inbox].end_reached);
+    assert!(
+        s.lists[&a_inbox].loading,
+        "the first page is still on its way"
+    );
+    reduce(&mut s, page(a_inbox.clone(), vec![], true));
+    assert!(s.lists[&a_inbox].end_reached && !s.lists[&a_inbox].loading);
+    // Each view pages on its own.
     assert!(!s.lists[&View::Unified].end_reached);
-    reduce(&mut s, end("b"));
+    reduce(&mut s, page(View::Unified, vec![], true));
     assert!(s.lists[&View::Unified].end_reached);
+}
+
+/// The reported bug: after a restart the list held only the one message that arrived since
+/// the last run, because nothing read the cache and the sync marked the list complete.
+#[test]
+fn restart_shows_the_cached_mail_and_keeps_paging() {
+    let mut s = AppState::default();
+    let fx = reduce(&mut s, Action::AccountsLoaded(vec![acct("a")]));
+    assert!(fx.contains(&Effect::LoadMore {
+        view: View::Unified,
+        before: None
+    }));
+    // Incremental sync after the restart: one new message, nothing left to back-fill.
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![row(&inbox("a", 100), Flags::EMPTY)],
+            removed: vec![],
+            end_reached: true,
+            new_mail: true,
+        },
+    );
+    // The first page from the cache: the 50 newest of many (the new one included).
+    let cached: Vec<_> = (51..=100)
+        .rev()
+        .map(|u| row(&inbox("a", u), Flags::EMPTY))
+        .collect();
+    reduce(&mut s, page(View::Unified, cached, false));
+    let list = &s.lists[&View::Unified];
+    assert_eq!(list.items.len(), 50);
+    assert!(!list.end_reached && !list.loading);
+    // Scrolling on asks for rows older than the last one.
+    let fx = reduce(&mut s, Action::LoadMore);
+    assert_eq!(
+        fx,
+        vec![Effect::LoadMore {
+            view: View::Unified,
+            before: Some(Timestamp::from_secs(51))
+        }]
+    );
+}
+
+#[test]
+fn sync_rows_stay_inside_the_loaded_window() {
+    let mut s = AppState::default();
+    reduce(&mut s, Action::AccountsLoaded(vec![acct("a")]));
+    let a_inbox = View::mailbox(AccountId::new("a"), "INBOX");
+    let archive = View::mailbox(AccountId::new("a"), "Archive");
+    reduce(&mut s, Action::SelectView(a_inbox.clone()));
+    let cached = (40..=50)
+        .rev()
+        .map(|u| row(&inbox("a", u), Flags::EMPTY))
+        .collect();
+    reduce(&mut s, page(a_inbox.clone(), cached, false));
+    // New mail (newer), a flag change inside the window, and back-filled old rows.
+    let rows = vec![
+        row(&inbox("a", 60), Flags::EMPTY),
+        row(&inbox("a", 45), Flags::SEEN),
+        row(&inbox("a", 3), Flags::EMPTY),
+    ];
+    reduce(&mut s, sync_msg("a", "INBOX", rows));
+    let uids: Vec<u32> = s.lists[&a_inbox].items.iter().map(|m| m.id.uid).collect();
+    assert_eq!(uids.first(), Some(&60));
+    assert_eq!(
+        uids.last(),
+        Some(&40),
+        "uid 3 comes with a later page, not as a gap"
+    );
+    let seen = &s.lists[&a_inbox].items[s.lists[&a_inbox].position(&inbox("a", 45)).unwrap()];
+    assert!(seen.flags.contains(Flags::SEEN));
+    // A folder nobody opened collects nothing; its first page will contain the rows.
+    reduce(
+        &mut s,
+        sync_msg(
+            "a",
+            "Archive",
+            vec![row(&mid("a", "Archive", 1), Flags::EMPTY)],
+        ),
+    );
+    assert!(s.lists.get(&archive).is_none_or(|l| l.items.is_empty()));
+}
+
+#[test]
+fn a_page_hides_rows_of_pending_operations() {
+    let mut s = loaded(2);
+    reduce(&mut s, op(OpKind::Delete, vec![inbox("a", 2)], 10));
+    let a_inbox = View::mailbox(AccountId::new("a"), "INBOX");
+    reduce(
+        &mut s,
+        page(
+            a_inbox.clone(),
+            vec![
+                row(&inbox("a", 2), Flags::EMPTY),
+                row(&inbox("a", 1), Flags::EMPTY),
+            ],
+            true,
+        ),
+    );
+    assert_eq!(items(&s), vec![1]);
 }
 
 #[test]

@@ -552,6 +552,26 @@ impl Inner {
         }
         self.emit_folders(account);
     }
+
+    /// Everything of `view` in one page (the demo keeps it all in memory), newest first.
+    fn page(&self, view: &View) -> Vec<MessageSummary> {
+        let d = self.data();
+        let mut rows: Vec<MessageSummary> = match view {
+            View::Mailbox { account, path } => d
+                .rows
+                .get(&(account.clone(), path.clone()))
+                .cloned()
+                .unwrap_or_default(),
+            View::Unified => d
+                .rows
+                .iter()
+                .filter(|((_, path), _)| path == "INBOX")
+                .flat_map(|(_, rows)| rows.iter().cloned())
+                .collect(),
+        };
+        rows.sort_by_key(|m| std::cmp::Reverse(m.date));
+        rows
+    }
 }
 
 /// In-memory [`Backend`] with three fake accounts.
@@ -592,11 +612,18 @@ impl Backend for DemoBackend {
         let i = &self.inner;
         match effect {
             Effect::Sync(account) => i.sync_account(&account),
-            Effect::LoadMore { view, .. } => {
-                // Everything is already loaded; tell the list so it stops asking.
-                if let View::Mailbox { account, .. } = view {
-                    i.sync_account(&account);
-                }
+            Effect::LoadMore { view, before } => {
+                // The first page is everything; later pages are empty.
+                let messages = if before.is_none() {
+                    i.page(&view)
+                } else {
+                    Vec::new()
+                };
+                i.emit(Action::PageLoaded {
+                    view,
+                    messages,
+                    end_reached: true,
+                });
             }
             Effect::FetchBody(id) => {
                 let body = i.data().bodies.get(&id).cloned();
@@ -923,7 +950,7 @@ mod tests {
             view: View::Unified,
             before: None,
         });
-        assert_eq!(drain(&b).len(), 0);
+        assert_eq!(drain(&b).len(), 1);
         b.send(Effect::LoadMore {
             view: View::mailbox(AccountId::new("personal"), "INBOX"),
             before: None,

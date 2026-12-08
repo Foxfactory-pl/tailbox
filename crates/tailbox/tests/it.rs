@@ -21,7 +21,7 @@ use tailbox::config::{AppConfig, ConfigStore, FsConfigFile};
 use tailbox::live::{LiveBackend, Ports, Storage, TlsWiring, open_storage, start_with};
 use tailbox_auth::testing::FakeHttp;
 use tailbox_core::paths::Paths;
-use tailbox_core::state::SendId;
+use tailbox_core::state::{SendId, View};
 use tailbox_core::testing::{FakeAuthProvider, FakeBrowserLauncher, FakeSecretStore};
 use tailbox_core::{
     Account, AccountId, Action, Address, AuthKind, Credentials, Draft, Effect, Flags, Secret,
@@ -233,6 +233,19 @@ async fn live_backend_adds_an_account_syncs_fetches_sends_and_restarts() {
     until(&events, "new mail after the restart", |e| {
         matches!(e, BackendEvent::Action(Action::HeadersSynced { messages, .. })
             if messages.iter().any(|m| m.subject == again))
+    })
+    .await;
+    // The incremental sync above carries only the new message; the mail cached before the
+    // restart comes from the first page of the local cache (what the reducer asks for when
+    // the list is first shown).
+    backend.send(Effect::LoadMore {
+        view: View::Unified,
+        before: None,
+    });
+    until(&events, "the cached mail after the restart", |e| {
+        matches!(e, BackendEvent::Action(Action::PageLoaded { view: View::Unified, messages, .. })
+            if messages.iter().any(|m| m.subject == subject)
+                && messages.iter().any(|m| m.subject == again))
     })
     .await;
     backend.shutdown().await;

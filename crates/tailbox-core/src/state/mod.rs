@@ -167,20 +167,18 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
             mailbox,
             messages,
             removed,
-            end_reached,
+            end_reached: _,
             new_mail,
         } => {
             headers_synced(
-                state,
-                &account,
-                &mailbox,
-                messages,
-                &removed,
-                end_reached,
-                new_mail,
-                &mut fx,
+                state, &account, &mailbox, messages, &removed, new_mail, &mut fx,
             );
         }
+        Action::PageLoaded {
+            view,
+            messages,
+            end_reached,
+        } => page_loaded(state, &view, messages, end_reached),
         Action::SyncFailed { account, error } => sync_failed(state, &account, &error),
         Action::BodyFetched(id, parsed) => body_loaded(state, id, Ok(*parsed)),
         Action::BodyFailed(id, error) => body_loaded(state, id, Err(error)),
@@ -256,10 +254,16 @@ fn view_known(state: &AppState, view: &View) -> bool {
 }
 
 /// Create the list of `view` if needed and mark it loading when there is nothing to show yet.
-fn ensure_list(state: &mut AppState, view: &View) {
+/// Make sure the list of `view` exists and its first page from the local cache is requested.
+fn ensure_list(state: &mut AppState, view: &View, fx: &mut Vec<Effect>) {
     let list = state.lists.entry(view.clone()).or_default();
-    if list.items.is_empty() && !list.end_reached {
+    if !list.paged {
+        list.paged = true;
         list.loading = true;
+        fx.push(Effect::LoadMore {
+            view: view.clone(),
+            before: None,
+        });
     }
 }
 
@@ -296,7 +300,7 @@ fn select_view(state: &mut AppState, view: &View, fx: &mut Vec<Effect>) {
     };
     state.reader = Reader::None;
     state.search = Search::default();
-    ensure_list(state, view);
+    ensure_list(state, view, fx);
     sync_view(state, view, fx);
 }
 
@@ -504,7 +508,7 @@ fn accounts_loaded(state: &mut AppState, accounts: Vec<Account>, fx: &mut Vec<Ef
         state.reader = Reader::None;
     }
     let view = state.selection.view.clone();
-    ensure_list(state, &view);
+    ensure_list(state, &view, fx);
     fx.extend(accounts.iter().map(|a| Effect::Sync(a.id.clone())));
 }
 
@@ -515,7 +519,6 @@ fn headers_synced(
     mailbox: &str,
     messages: Vec<MessageSummary>,
     removed: &[MessageId],
-    end_reached: bool,
     new_mail: bool,
     fx: &mut Vec<Effect>,
 ) {
@@ -558,15 +561,10 @@ fn headers_synced(
     for view in views {
         let list = state.lists.entry(view).or_default();
         list.items.retain(|m| !gone.contains(&m.id));
-        list.merge(incoming.clone());
-        list.loading = false;
+        let mut rows = incoming.clone();
+        list.window(&mut rows);
+        list.merge(rows);
     }
-    if end_reached {
-        if let Some(l) = state.lists.get_mut(&own) {
-            l.end_reached = true;
-        }
-    }
-    refresh_unified_end(state);
     if state
         .selection
         .message
@@ -582,18 +580,24 @@ fn headers_synced(
 }
 
 /// The unified list has reached its end when every account's inbox has.
-fn refresh_unified_end(state: &mut AppState) {
-    if state.accounts.is_empty() {
-        return;
-    }
-    let all = state.accounts.iter().all(|a| {
-        state
-            .lists
-            .get(&View::mailbox(a.id.clone(), inbox_path(a)))
-            .is_some_and(|l| l.end_reached)
-    });
-    if let Some(u) = state.lists.get_mut(&View::Unified) {
-        u.end_reached = all;
+/// A page from the local cache arrived: merge it (hiding rows of pending operations).
+fn page_loaded(
+    state: &mut AppState,
+    view: &View,
+    messages: Vec<MessageSummary>,
+    end_reached: bool,
+) {
+    let overlay = Overlay::from_ops(&state.pending_ops);
+    let rows: Vec<MessageSummary> = messages
+        .into_iter()
+        .filter_map(|mut m| overlay.apply(&mut m).then_some(m))
+        .collect();
+    let list = state.lists.entry(view.clone()).or_default();
+    list.paged = true;
+    list.loading = false;
+    list.merge(rows);
+    if end_reached {
+        list.end_reached = true;
     }
 }
 

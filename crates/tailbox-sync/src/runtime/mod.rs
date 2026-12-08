@@ -49,7 +49,7 @@
 //! | `ExecuteOp(id)` / `CancelOp(id)` | the actor owning the op | `OpFailed { retryable: false }` / repository cleanup |
 //! | `Send { id, draft }` | the actor whose address equals `draft.from` (ignoring case), else the first account | `SendFailed` |
 //! | `RunSearch` | the search index (blocking pool, at most [`SEARCH_LIMIT`] hits) | — |
-//! | `LoadMore` | the repository (next page of [`PAGE`] rows) | — |
+//! | `LoadMore` | the repository (next page of [`PAGE`] rows, answered with `PageLoaded`) | — |
 //! | `Notify`, `NewMail`, `PersistSettings`, `ShowError` | returned as `Err` by [`SyncHandle::apply`] | — |
 //!
 //! At start the dispatcher reads the persisted op queue, emits [`Action::RestoreOps`] once
@@ -63,13 +63,12 @@
 //! lists also grow through sync events, so a tracked offset would drift). Rows newer than
 //! `before` are skipped; rows dated exactly `before` are included again (the reducer merges
 //! duplicates by id, and this never loses rows that share the last row's date), until
-//! [`PAGE`] rows strictly older than `before` are collected. `end_reached` is true when the
-//! repository has nothing more. For a folder this is one `HeadersSynced` event. For the
-//! unified inbox the rows are grouped into one `HeadersSynced` per `(account, inbox)`; when
-//! the repository is exhausted, every known account's inbox also gets an (possibly empty)
-//! event with `end_reached`, which lets the reducer mark the unified list complete. Older
-//! messages still being back-filled from the server arrive later through the actor's own
-//! `HeadersSynced` events, which the reducer merges regardless of `end_reached`.
+//! [`PAGE`] rows strictly older than `before` are collected. The answer is one
+//! `PageLoaded` event for the view that asked; `end_reached` is true when the repository has
+//! nothing more. The reducer requests the first page (`before: None`) when a list is first
+//! shown, so a restarted app shows the cached mail. Messages back-filled from the server
+//! arrive through the actor's own `HeadersSynced` events; the reducer adds those only inside
+//! the loaded window, and older ones come with the next page (they are stored first).
 
 mod load_more;
 #[cfg(test)]

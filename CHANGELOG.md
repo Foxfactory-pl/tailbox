@@ -40,6 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- After a restart (or a reinstall), message lists showed only the mail that arrived since the last run, although the sidebar counted everything: lists now load their first page from the local cache when shown and the next pages as you scroll, and a sync can no longer mark a list complete.
 - Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.
 - `--demo` runs as a separate instance instead of raising an already running Tailbox.
 - Sidebar: the unread counter is a compact rounded label instead of a tall pill stretched to the row height, and the Inbox icon is an outline tray with the same visual weight as the other folder icons.
