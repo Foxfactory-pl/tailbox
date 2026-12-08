@@ -355,6 +355,21 @@ impl Window {
         self.imp().outer_split.set_show_content(true);
     }
 
+    /// Open the search box with `text` in it (used by the screenshot run).
+    pub fn search_for(&self, text: &str) {
+        if let Some(search) = self.imp().search.get() {
+            search.open();
+        }
+        self.imp().search_entry.set_text(text);
+    }
+
+    /// Close the search box.
+    pub fn close_search(&self) {
+        if let Some(search) = self.imp().search.get() {
+            search.close();
+        }
+    }
+
     /// True while this is the active window and what it shows (for notification decisions).
     pub fn focus_state(&self) -> crate::vm::notify::WindowFocus {
         crate::vm::notify::WindowFocus {

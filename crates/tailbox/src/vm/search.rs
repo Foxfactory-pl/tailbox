@@ -134,6 +134,11 @@ pub fn highlight_terms(q: &SearchQuery) -> Vec<String> {
         .collect()
 }
 
+/// Markup around a match: a translucent marker, readable in light and dark themes and on
+/// bold (unread) text.
+const OPEN: &str = "<span background=\"#f5c211\" bgalpha=\"45%\">";
+const CLOSE: &str = "</span>";
+
 fn escape(out: &mut String, c: char) {
     match c {
         '&' => out.push_str("&amp;"),
@@ -145,13 +150,13 @@ fn escape(out: &mut String, c: char) {
     }
 }
 
-/// `text` as Pango markup with every case-insensitive occurrence of a term in bold. `None`
+/// `text` as Pango markup with every case-insensitive occurrence of a term highlighted. `None`
 /// when nothing matches (the caller then shows plain text).
 ///
 /// ```
 /// use tailbox::vm::search::highlight_markup;
 /// let m = highlight_markup("Invoice <March>", &["invoice".to_owned()]);
-/// assert_eq!(m.as_deref(), Some("<b>Invoice</b> &lt;March&gt;"));
+/// assert_eq!(m.as_deref(), Some("<span background=\"#f5c211\" bgalpha=\"45%\">Invoice</span> &lt;March&gt;"));
 /// ```
 pub fn highlight_markup(text: &str, terms: &[String]) -> Option<String> {
     let chars: Vec<char> = text.chars().collect();
@@ -180,13 +185,13 @@ pub fn highlight_markup(text: &str, terms: &[String]) -> Option<String> {
     let mut open = false;
     for (c, &m) in chars.iter().zip(&marked) {
         if m != open {
-            out.push_str(if m { "<b>" } else { "</b>" });
+            out.push_str(if m { OPEN } else { CLOSE });
             open = m;
         }
         escape(&mut out, *c);
     }
     if open {
-        out.push_str("</b>");
+        out.push_str(CLOSE);
     }
     Some(out)
 }
@@ -242,6 +247,11 @@ mod tests {
     use tailbox_core::{AccountId, Action, reduce};
 
     const NOW: i64 = 1_800_000_000;
+
+    /// Expected markup written with `<b>` for readability.
+    fn b(s: &str) -> String {
+        s.replace("<b>", OPEN).replace("</b>", CLOSE)
+    }
 
     fn t(ms: i64) -> Timestamp {
         Timestamp::from_millis(1_000_000 + ms)
@@ -326,7 +336,7 @@ mod tests {
         let t = |s: &str| vec![s.to_owned()];
         assert_eq!(
             highlight_markup("Invoice <March> & invoices", &t("invoice")).as_deref(),
-            Some("<b>Invoice</b> &lt;March&gt; &amp; <b>invoice</b>s")
+            Some(b("<b>Invoice</b> &lt;March&gt; &amp; <b>invoice</b>s").as_str())
         );
         assert_eq!(highlight_markup("none", &t("x")), None);
         assert_eq!(highlight_markup("none", &[]), None);
@@ -334,7 +344,7 @@ mod tests {
         assert_eq!(highlight_markup("ab", &t("abc")), None);
         assert_eq!(
             highlight_markup("it's \"q\"", &t("it")).as_deref(),
-            Some("<b>it</b>&#39;s &quot;q&quot;")
+            Some(b("<b>it</b>&#39;s &quot;q&quot;").as_str())
         );
     }
 
@@ -343,16 +353,16 @@ mod tests {
         let t = vec!["abc".to_owned(), "bcd".to_owned()];
         assert_eq!(
             highlight_markup("xabcdx", &t).as_deref(),
-            Some("x<b>abcd</b>x")
+            Some(b("x<b>abcd</b>x").as_str())
         );
         assert_eq!(
             highlight_markup("ŁÓDŹ", &["łódź".to_owned()]).as_deref(),
-            Some("<b>ŁÓDŹ</b>")
+            Some(b("<b>ŁÓDŹ</b>").as_str())
         );
         // a match at the very end closes the tag
         assert_eq!(
             highlight_markup("end", &["nd".to_owned()]).as_deref(),
-            Some("e<b>nd</b>")
+            Some(b("e<b>nd</b>").as_str())
         );
     }
 
@@ -430,7 +440,7 @@ mod tests {
         assert_eq!(vm.rows[0].subject, "Annual Report");
         assert_eq!(
             vm.rows[0].subject_markup.as_deref(),
-            Some("Annual <b>Report</b>")
+            Some(b("Annual <b>Report</b>").as_str())
         );
         assert_eq!(vm.rows[1].subject_markup, None);
         assert_eq!(vm.rows[0].stripe, Some(1));
