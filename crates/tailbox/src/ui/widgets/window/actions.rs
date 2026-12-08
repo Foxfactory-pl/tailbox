@@ -201,8 +201,11 @@ impl Window {
             Intent::Undo => self.undo_latest(),
             Intent::Compose(cmd) => self.open_compose(cmd),
             Intent::Select(delta) => self.select_neighbour(delta),
-            // Search arrives with M6; the key is reserved.
-            Intent::Search => {}
+            Intent::Search => {
+                if let Some(search) = self.imp().search.get() {
+                    search.open();
+                }
+            }
         }
     }
 

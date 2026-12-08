@@ -9,6 +9,10 @@ pub enum EmptyKind {
     EmptyFolder,
     /// A message list exists but nothing is open in the reader.
     NoMessageSelected,
+    /// A search found nothing.
+    NoResults,
+    /// A search failed.
+    SearchFailed,
 }
 
 /// Texts and icon of a status page.
@@ -43,6 +47,18 @@ impl EmptyKind {
                 icon: "folder-symbolic",
                 title: "No Messages",
                 description: "This folder is empty.",
+                action: None,
+            },
+            Self::NoResults => EmptyPage {
+                icon: "system-search-symbolic",
+                title: "No Results",
+                description: "Try other words, or check the search syntax in the user guide.",
+                action: None,
+            },
+            Self::SearchFailed => EmptyPage {
+                icon: "dialog-warning-symbolic",
+                title: "Search Failed",
+                description: "The search index could not be read.",
                 action: None,
             },
             Self::NoMessageSelected => EmptyPage {

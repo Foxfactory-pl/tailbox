@@ -137,6 +137,12 @@ template $TailboxWindow: Adw.ApplicationWindow {
                     }
 
                     [end]
+                    Gtk.ToggleButton search_button {
+                      icon-name: "system-search-symbolic";
+                      tooltip-text: _("Search (Ctrl+F)");
+                    }
+
+                    [end]
                     Gtk.Button {
                       icon-name: "view-refresh-symbolic";
                       tooltip-text: _("Refresh (F5)");
@@ -147,6 +153,15 @@ template $TailboxWindow: Adw.ApplicationWindow {
                     Gtk.Spinner list_spinner {
                       visible: false;
                     }
+                  }
+
+                  [top]
+                  Gtk.SearchBar search_bar {
+                    child: Gtk.SearchEntry search_entry {
+                      hexpand: true;
+                      search-delay: 0;
+                      placeholder-text: _("Search all mail…  from:  to:  subject:  has:attachment");
+                    };
                   }
 
                   content: Gtk.Stack list_stack {

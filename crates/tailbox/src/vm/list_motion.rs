@@ -87,6 +87,17 @@ impl ListMotion {
         splice
     }
 
+    /// Show `rows` without animation (search results). The next [`update`](Self::update)
+    /// starts from scratch, as after a view change.
+    pub fn show_static(&mut self, rows: &[RowVm]) -> Splice {
+        self.set.clear();
+        self.reads.clear();
+        self.swipe = None;
+        self.view = None;
+        self.current = rows.iter().map(|r| (r.id.clone(), r.unread)).collect();
+        self.replace_shown(rows.to_vec())
+    }
+
     /// A new snapshot of `view` with `rows`: start the animations it implies and return how the
     /// list model must change.
     pub fn update(&mut self, view: &View, rows: &[RowVm], now: Timestamp) -> Splice {

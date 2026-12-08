@@ -30,7 +30,7 @@ cargo xtask <task>
 /// Regex of files excluded from the coverage gate: thin GTK widget glue and process glue.
 /// Keep in sync with the list in docs/TESTING.md.
 const COVERAGE_EXCLUDE: &str =
-    r"(crates/tailbox/src/ui/widgets/|crates/tailbox/src/main\.rs|xtask/src/main\.rs)";
+    r"(crates/tailbox/src/ui/(widgets|search)/|crates/tailbox/src/main\.rs|xtask/src/main\.rs)";
 
 fn main() -> ExitCode {
     let task = std::env::args().nth(1).unwrap_or_default();

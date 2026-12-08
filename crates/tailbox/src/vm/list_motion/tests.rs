@@ -19,6 +19,8 @@ fn row(uid: u32) -> RowVm {
         has_attachment: false,
         stripe: None,
         selected: false,
+        subject_markup: None,
+        preview_markup: None,
     }
 }
 

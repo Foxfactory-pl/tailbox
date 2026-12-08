@@ -14,6 +14,7 @@ pub mod format;
 pub mod list;
 pub mod list_motion;
 pub mod reader;
+pub mod search;
 pub mod setup;
 pub mod shortcuts;
 pub mod sidebar;

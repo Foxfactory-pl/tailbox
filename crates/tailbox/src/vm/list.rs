@@ -30,6 +30,10 @@ pub struct RowVm {
     pub stripe: Option<usize>,
     /// This is the message open in the reader.
     pub selected: bool,
+    /// Subject as Pango markup with the search matches highlighted (search results only).
+    pub subject_markup: Option<String>,
+    /// Preview as Pango markup with the search matches highlighted (search results only).
+    pub preview_markup: Option<String>,
 }
 
 /// The message list pane.
@@ -82,7 +86,7 @@ fn shows_recipient(snap: &Snapshot) -> bool {
         .is_some_and(|i| matches!(i.mailbox.role, MailboxRole::Sent | MailboxRole::Drafts))
 }
 
-fn row(snap: &Snapshot, m: &MessageSummary, ctx: TimeCtx, recipient: bool) -> RowVm {
+pub(super) fn row(snap: &Snapshot, m: &MessageSummary, ctx: TimeCtx, recipient: bool) -> RowVm {
     let sender = if recipient {
         m.to.first().map_or_else(
             || "(no recipient)".to_owned(),
@@ -118,11 +122,16 @@ fn row(snap: &Snapshot, m: &MessageSummary, ctx: TimeCtx, recipient: bool) -> Ro
         stripe,
         selected: snap.app.selection.message.as_ref() == Some(&m.id)
             || snap.app.selection.multi.contains(&m.id),
+        subject_markup: None,
+        preview_markup: None,
     }
 }
 
 /// Build the list pane for the current snapshot.
 pub fn list_vm(snap: &Snapshot, ctx: TimeCtx) -> ListVm {
+    if super::search::search_active(snap) {
+        return super::search::search_list(snap, ctx);
+    }
     let recipient = shows_recipient(snap);
     let list = snap.app.current_list();
     let rows: Vec<RowVm> = list
@@ -158,7 +167,7 @@ pub fn list_vm(snap: &Snapshot, ctx: TimeCtx) -> ListVm {
 /// The message to open when the user presses an arrow key: `delta` rows from the current one.
 /// With nothing selected, `+1` picks the first row and `-1` the last. Clamps at the ends.
 pub fn neighbour(snap: &Snapshot, delta: i32) -> Option<MessageId> {
-    let items = &snap.app.current_list()?.items;
+    let items = super::search::visible_items(snap);
     if items.is_empty() {
         return None;
     }
