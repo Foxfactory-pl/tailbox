@@ -20,7 +20,10 @@
 
 mod app;
 pub mod compose_dialog;
+#[cfg(feature = "webkit")]
+mod html_view;
 mod message_row;
+pub mod prefs;
 mod reader;
 mod screenshots;
 mod setup_dialog;
@@ -43,6 +46,7 @@ pub struct Ctx {
     pub clock: Arc<dyn Clock>,
     pub rt: Handle,
     pub setup: Arc<dyn AccountSetupService>,
+    pub prefs: Arc<dyn crate::prefs_store::PrefsStore>,
 }
 
 /// Offset of the local time zone from UTC in seconds.

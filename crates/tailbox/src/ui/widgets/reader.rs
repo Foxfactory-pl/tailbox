@@ -117,17 +117,41 @@ pub(super) fn fill(container: &gtk::Box, m: &MessageVm) {
     }
     let subject = label(&m.subject, &["reader-subject"]);
     container.append(&subject);
+    if let Some(p) = m.priority {
+        container.append(&label(p, &["caption", "dim-label", "reader-priority"]));
+    }
     container.append(&header(m));
     container.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+    if let Some(w) = html_body(m) {
+        container.append(&w);
+    } else {
+        text_blocks(container, m);
+    }
+    if !m.attachments.is_empty() {
+        container.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
+        container.append(&chips(m));
+    }
+}
+
+/// The sanitized HTML view, when this build has one and the message has HTML to show.
+#[cfg(feature = "webkit")]
+fn html_body(m: &MessageVm) -> Option<gtk::Widget> {
+    m.html
+        .as_deref()
+        .map(|h| super::html_view::new(h, m.remote_images))
+}
+
+#[cfg(not(feature = "webkit"))]
+fn html_body(_: &MessageVm) -> Option<gtk::Widget> {
+    None
+}
+
+fn text_blocks(container: &gtk::Box, m: &MessageVm) {
     for b in &m.blocks {
         match b {
             BlockVm::Text(t) => container.append(&label(t, &["body-text"])),
             BlockVm::Quote { summary, text, .. } => container.append(&quote_block(summary, text)),
             BlockVm::Signature(s) => container.append(&label(s, &["body-text", "signature"])),
         }
-    }
-    if !m.attachments.is_empty() {
-        container.append(&gtk::Separator::new(gtk::Orientation::Horizontal));
-        container.append(&chips(m));
     }
 }

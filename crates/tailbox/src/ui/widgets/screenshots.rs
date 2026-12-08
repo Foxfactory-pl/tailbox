@@ -7,6 +7,7 @@ use crate::vm::compose::ComposeCommand;
 use gtk4::prelude::*;
 use gtk4::{self as gtk, glib, graphene};
 use libadwaita as adw;
+use libadwaita::prelude::*;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -68,6 +69,15 @@ pub(super) async fn take(app: adw::Application, win: Window, ctx: Ctx, dir: Path
         &dir.join(format!("setup-servers-{scheme}.png")),
     ));
     adw::prelude::AdwDialogExt::force_close(&dialog);
+    settle(400).await;
+
+    // The preferences dialog on its Reading page (hidden features and their switches).
+    let prefs = super::prefs::build(&ctx);
+    prefs.set_visible_page_name("reading");
+    prefs.present(Some(&win));
+    settle(700).await;
+    report(capture(&win, &dir.join(format!("prefs-{scheme}.png"))));
+    adw::prelude::AdwDialogExt::force_close(&prefs);
     settle(400).await;
 
     // A reply to the open message, as Ctrl+R would open it.

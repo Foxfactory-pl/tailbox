@@ -478,6 +478,11 @@ impl LiveBackend {
         self.shared.config.get()
     }
 
+    /// The config store, for the preferences dialog.
+    pub fn config_store(&self) -> Arc<ConfigStore> {
+        self.shared.config.clone()
+    }
+
     /// Stop the sync runtime (actors get a grace period). Later effects are dropped.
     pub async fn shutdown(&self) {
         let runtime = lock(&self.runtime).take();

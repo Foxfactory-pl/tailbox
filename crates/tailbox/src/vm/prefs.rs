@@ -179,7 +179,7 @@ pub const CACHE_CHOICES_MB: [u64; 5] = [100, 250, 500, 1000, 2000];
 
 /// Index of `scheme` in [`SCHEMES`].
 pub fn scheme_index(scheme: ColorScheme) -> u32 {
-    SCHEMES.iter().position(|(s, _)| *s == scheme).unwrap_or(0) as u32
+    u32::try_from(SCHEMES.iter().position(|(s, _)| *s == scheme).unwrap_or(0)).unwrap_or(0)
 }
 
 /// The scheme at `index` (system when out of range).
@@ -195,7 +195,7 @@ pub fn cache_index(mb: u64) -> u32 {
         .iter()
         .enumerate()
         .min_by_key(|(_, c)| c.abs_diff(mb))
-        .map_or(0, |(i, _)| i as u32)
+        .map_or(0, |(i, _)| u32::try_from(i).unwrap_or(0))
 }
 
 /// The cache size at `index` (the default when out of range).
@@ -472,8 +472,9 @@ mod tests {
     #[test]
     fn scheme_and_cache_mapping() {
         for (i, (s, _)) in SCHEMES.iter().enumerate() {
-            assert_eq!(scheme_index(*s), i as u32);
-            assert_eq!(scheme_at(i as u32), *s);
+            let i = u32::try_from(i).unwrap();
+            assert_eq!(scheme_index(*s), i);
+            assert_eq!(scheme_at(i), *s);
         }
         assert_eq!(scheme_at(99), ColorScheme::System);
         assert_eq!(cache_at(cache_index(500)), 500);

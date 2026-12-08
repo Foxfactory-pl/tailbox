@@ -72,6 +72,8 @@ pub struct MessageVm {
     /// Sanitized HTML for the optional `WebKit` view: only with `FeatureFlags::webkit_view` on
     /// and an HTML part present (remote images stay removed unless `remote_images` is on).
     pub html: Option<String>,
+    /// Remote images are allowed in the HTML view (`FeatureFlags::remote_images`).
+    pub remote_images: bool,
 }
 
 /// The reader pane.
@@ -163,6 +165,7 @@ fn message(snap: &Snapshot, id: &MessageId, p: &ParsedMessage, utc_offset: i32) 
             .collect(),
         priority: priority_label(snap.app.settings.priority, p.priority),
         html: html_for_view(&snap.app.settings, p.html.as_deref()),
+        remote_images: snap.app.settings.remote_images,
     }
 }
 

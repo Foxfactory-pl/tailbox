@@ -31,6 +31,14 @@ tokio.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true
 thiserror.workspace = true
+# M7 prefs/packaging: optional HTML view (needs libwebkitgtk-6.0-dev)
+webkit6 = { workspace = true, optional = true }
+
+[features]
+default = []
+# Sanitized WebKit view for HTML mail (DESIGN.md 2.7). Off by default; also needs the runtime
+# setting `features.webkit_view`.
+webkit = ["dep:webkit6"]
 
 [dev-dependencies]
 tailbox-core = { workspace = true, features = ["test-fakes"] }

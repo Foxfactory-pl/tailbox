@@ -9,6 +9,7 @@ use crate::clock::SystemClock;
 use crate::demo::DemoBackend;
 use crate::live;
 use crate::options::{Options, Scheme};
+use crate::prefs_store::{MemoryPrefs, PrefsStore};
 use crate::runner;
 use crate::runtime::AppRuntime;
 use crate::store::{Dispatcher, Store};
@@ -39,6 +40,7 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let mut ui_effects = None;
     let mut flags = FeatureFlags::default();
+    let mut prefs: Arc<dyn PrefsStore> = Arc::new(MemoryPrefs::default());
     let backend: Arc<dyn Backend> = if options.demo {
         Arc::new(DemoBackend::new(clock.clone(), 3))
     } else {
@@ -51,6 +53,7 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             Ok(live) => {
                 ui_effects = Some(live.ui_effects());
                 flags = live.config().core.features;
+                prefs = live.config_store();
                 Arc::new(live)
             }
             Err(e) => {
@@ -73,6 +76,7 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         clock,
         rt: rt.handle(),
         setup: backend.setup(),
+        prefs,
     };
 
     let app = adw::Application::builder().application_id(APP_ID).build();
@@ -84,8 +88,10 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
 
     app.connect_startup({
         let options = options.clone();
+        let saved_ui = ctx.prefs.load().0;
         move |_| {
             load_css();
+            super::prefs::apply_ui(&saved_ui, options.scheme != Scheme::System);
             match options.scheme {
                 Scheme::System => {}
                 Scheme::Light => {
@@ -258,6 +264,19 @@ fn install_actions(app: &adw::Application, win: &Window, ctx: &Ctx) {
         }
     });
     app.add_action(&add_account);
+
+    let preferences = gio::SimpleAction::new("preferences", None);
+    preferences.connect_activate({
+        let weak = win.downgrade();
+        let ctx = ctx.clone();
+        move |_, _| {
+            if let Some(w) = weak.upgrade() {
+                super::prefs::build(&ctx).present(Some(&w));
+            }
+        }
+    });
+    app.add_action(&preferences);
+    app.set_accels_for_action("app.preferences", &["<Control>comma"]);
 
     let quit = gio::SimpleAction::new("quit", None);
     quit.connect_activate({
