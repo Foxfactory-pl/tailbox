@@ -5,6 +5,7 @@
 //! without a display.
 
 pub mod colors;
+pub mod diff;
 pub mod empty;
 pub mod format;
 pub mod list;

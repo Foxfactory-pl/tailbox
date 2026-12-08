@@ -65,11 +65,11 @@ pub struct SidebarVm {
 
 const fn role_icon(role: MailboxRole) -> &'static str {
     match role {
-        MailboxRole::Inbox => "mail-inbox-symbolic",
-        MailboxRole::Sent => "mail-send-symbolic",
-        MailboxRole::Drafts => "document-edit-symbolic",
+        MailboxRole::Inbox => "tailbox-inbox-symbolic",
+        MailboxRole::Sent => "tailbox-sent-symbolic",
+        MailboxRole::Drafts => "tailbox-drafts-symbolic",
         MailboxRole::Archive => "folder-download-symbolic",
-        MailboxRole::Junk => "mail-mark-junk-symbolic",
+        MailboxRole::Junk => "tailbox-junk-symbolic",
         MailboxRole::Trash => "user-trash-symbolic",
         MailboxRole::Other => "folder-symbolic",
     }
@@ -170,7 +170,7 @@ pub fn sidebar_vm(snap: &Snapshot) -> SidebarVm {
         .collect();
     let unified = NavRow {
         title: "Unified Inbox".into(),
-        icon: "mail-inbox-symbolic",
+        icon: "tailbox-inbox-symbolic",
         unread: accounts.iter().map(|a| a.unread).sum(),
         selected: snap.app.selection.view == View::Unified,
         view: View::Unified,
@@ -254,7 +254,7 @@ mod tests {
                 ("Atlas", 1)
             ]
         );
-        assert_eq!(vm.accounts[0].folders[0].nav.icon, "mail-inbox-symbolic");
+        assert_eq!(vm.accounts[0].folders[0].nav.icon, "tailbox-inbox-symbolic");
     }
 
     #[test]

@@ -10,8 +10,10 @@
 #![deny(missing_docs)]
 
 pub mod backend;
+pub mod bench;
 pub mod clock;
 pub mod demo;
+pub mod options;
 pub mod runner;
 pub mod runtime;
 pub mod store;

@@ -7,7 +7,8 @@
 
 use crate::backend::{BackendEvent, FolderInfo};
 use async_channel::Sender;
-use std::collections::BTreeMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, VecDeque};
 use tailbox_core::{AccountId, Action, AppState, Effect, Timestamp, reduce};
 
 /// Everything the view-models read: the core state plus UI-only data the reducer does not own.
@@ -102,10 +103,85 @@ impl Store {
     }
 }
 
+/// One queued input of the [`Dispatcher`].
+#[derive(Debug)]
+enum Input {
+    Action(Action),
+    Event(BackendEvent),
+}
+
+/// Shared handle to the [`Store`] for widgets: re-entrancy safe.
+///
+/// Observers run while the store is being updated, and GTK signals fired by their widget updates
+/// may dispatch again (a toast closing, a selection changing). Such inputs are queued and run
+/// after the current one instead of panicking on a double borrow.
+#[derive(Debug)]
+pub struct Dispatcher {
+    store: RefCell<Store>,
+    queue: RefCell<VecDeque<Input>>,
+    draining: Cell<bool>,
+}
+
+impl Dispatcher {
+    /// Wrap a store.
+    pub fn new(store: Store) -> Self {
+        Self {
+            store: RefCell::new(store),
+            queue: RefCell::default(),
+            draining: Cell::new(false),
+        }
+    }
+
+    /// Send a user intent or runtime event through the reducer.
+    pub fn dispatch(&self, action: Action) {
+        self.enqueue(Input::Action(action));
+    }
+
+    /// Apply a backend event.
+    pub fn apply(&self, event: BackendEvent) {
+        self.enqueue(Input::Event(event));
+    }
+
+    /// Advance time when something time-driven is visible.
+    pub fn tick(&self, now: Timestamp) {
+        if self.store.borrow().needs_tick() {
+            self.dispatch(Action::Tick(now));
+        }
+    }
+
+    /// Register an observer (called once immediately, then after every change).
+    pub fn subscribe(&self, observer: impl Fn(&Snapshot) + 'static) {
+        self.store.borrow_mut().subscribe(observer);
+    }
+
+    /// Read the current snapshot.
+    pub fn with_snapshot<R>(&self, f: impl FnOnce(&Snapshot) -> R) -> R {
+        f(self.store.borrow().snapshot())
+    }
+
+    fn enqueue(&self, input: Input) {
+        self.queue.borrow_mut().push_back(input);
+        if self.draining.replace(true) {
+            return;
+        }
+        loop {
+            let next = self.queue.borrow_mut().pop_front();
+            let Some(next) = next else { break };
+            let mut store = self.store.borrow_mut();
+            match next {
+                Input::Action(a) => store.dispatch(a),
+                Input::Event(e) => store.apply(e),
+            }
+        }
+        self.draining.set(false);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testutil::{account, summary};
+    use std::cell::Cell;
     use std::cell::RefCell;
     use std::rc::Rc;
     use tailbox_core::state::Reader;
@@ -201,5 +277,54 @@ mod tests {
         s.dispatch(Action::AccountsLoaded(vec![account("a", "Work")]));
         assert_eq!(s.snapshot().app.accounts.len(), 1);
         assert!(format!("{s:?}").contains("Store"));
+    }
+
+    #[test]
+    fn dispatcher_queues_reentrant_dispatches() {
+        let (tx, _rx) = async_channel::unbounded();
+        let d = Rc::new(Dispatcher::new(Store::new(AppState::default(), tx)));
+        let d2 = d.clone();
+        let fired = Rc::new(Cell::new(false));
+        let fired2 = fired.clone();
+        d.subscribe(move |snap| {
+            // The first real change (accounts loaded) triggers a second dispatch from inside.
+            if !snap.app.accounts.is_empty() && !fired2.replace(true) {
+                d2.dispatch(Action::Refresh);
+            }
+        });
+        d.dispatch(Action::AccountsLoaded(vec![account("a", "Work")]));
+        assert!(fired.get());
+        // initial call + accounts + refresh
+        assert_eq!(d.with_snapshot(|s| s.revision), 2);
+    }
+
+    #[test]
+    fn dispatcher_applies_events_and_ticks_only_when_needed() {
+        let (tx, rx) = async_channel::unbounded();
+        let d = Dispatcher::new(Store::new(AppState::default(), tx));
+        d.apply(Action::AccountsLoaded(vec![account("a", "Work")]).into());
+        let rev = d.with_snapshot(|s| s.revision);
+        d.tick(Timestamp::from_secs(5));
+        assert_eq!(d.with_snapshot(|s| s.revision), rev, "no toasts: no tick");
+        let m = summary("a", 1, 100, "Hi");
+        d.dispatch(Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![m.clone()],
+            removed: vec![],
+            end_reached: true,
+            new_mail: false,
+        });
+        d.dispatch(Action::Op {
+            kind: OpKind::Archive,
+            targets: vec![m.id],
+            now: Timestamp::from_secs(10),
+        });
+        d.tick(Timestamp::from_secs(20));
+        assert!(d.with_snapshot(|s| s.app.toasts.is_empty()));
+        assert!(
+            std::iter::from_fn(|| rx.try_recv().ok()).any(|e| matches!(e, Effect::ExecuteOp(_)))
+        );
+        assert!(format!("{d:?}").contains("Dispatcher"));
     }
 }

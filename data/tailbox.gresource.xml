@@ -2,5 +2,16 @@
 <gresources>
   <gresource prefix="/pl/foxfactory/Tailbox">
     <file>style.css</file>
+    <!-- Compiled from data/ui/*.blp by crates/tailbox/build.rs into $OUT_DIR/ui/. -->
+    <file>ui/window.ui</file>
+    <file>ui/message-row.ui</file>
+    <file>ui/setup-dialog.ui</file>
+  </gresource>
+  <gresource prefix="/pl/foxfactory/Tailbox/icons/scalable/actions">
+    <file alias="tailbox-inbox-symbolic.svg">icons/ui/tailbox-inbox-symbolic.svg</file>
+    <file alias="tailbox-drafts-symbolic.svg">icons/ui/tailbox-drafts-symbolic.svg</file>
+    <file alias="tailbox-sent-symbolic.svg">icons/ui/tailbox-sent-symbolic.svg</file>
+    <file alias="tailbox-junk-symbolic.svg">icons/ui/tailbox-junk-symbolic.svg</file>
+    <file alias="tailbox-attachment-symbolic.svg">icons/ui/tailbox-attachment-symbolic.svg</file>
   </gresource>
 </gresources>

@@ -4,7 +4,7 @@ use super::colors::{account_color_index, initials};
 use super::format::{full_date, human_size};
 use crate::Snapshot;
 use tailbox_core::state::Reader;
-use tailbox_core::{Address, AttachmentMeta, MessageId, ParsedMessage};
+use tailbox_core::{Address, MessageId, ParsedMessage};
 use tailbox_mime::{Block, split_quotes};
 
 /// A piece of the body.
@@ -24,6 +24,9 @@ pub enum BlockVm {
     /// The signature, shown dimmed.
     Signature(String),
 }
+
+/// Icon of every attachment chip (bundled with the app; theme icons for file types vary).
+pub const ATTACHMENT_ICON: &str = "tailbox-attachment-symbolic";
 
 /// An attachment chip.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,20 +88,6 @@ fn names(list: &[Address]) -> String {
         .map(Address::display)
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-fn icon_for(a: &AttachmentMeta) -> &'static str {
-    let ext = a
-        .filename
-        .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
-        "zip" | "gz" | "tar" | "7z" | "xz" => "package-x-generic-symbolic",
-        "pdf" | "doc" | "docx" | "odt" | "xls" | "xlsx" | "ods" => "x-office-document-symbolic",
-        _ if a.content_type.starts_with("image/") => "image-x-generic-symbolic",
-        _ => "text-x-generic-symbolic",
-    }
 }
 
 fn blocks(text: &str) -> Vec<BlockVm> {
@@ -163,7 +152,7 @@ fn message(snap: &Snapshot, id: &MessageId, p: &ParsedMessage, utc_offset: i32) 
             .map(|a| ChipVm {
                 filename: a.filename.clone(),
                 size: human_size(a.size),
-                icon: icon_for(a),
+                icon: ATTACHMENT_ICON,
             })
             .collect(),
     }
@@ -190,7 +179,7 @@ mod tests {
     use super::*;
     use crate::testutil::account;
     use std::sync::Arc;
-    use tailbox_core::{AccountId, Timestamp};
+    use tailbox_core::{AccountId, AttachmentMeta, Timestamp};
 
     fn id() -> MessageId {
         MessageId::new(AccountId::new("b"), "INBOX", 1, 1)
@@ -257,16 +246,8 @@ mod tests {
         assert_eq!(summary, "Show quoted text (3 lines)");
         assert_eq!(*depth, 1);
         assert!(matches!(m.blocks[2], BlockVm::Signature(_)));
-        let icons: Vec<_> = m.attachments.iter().map(|c| c.icon).collect();
-        assert_eq!(
-            icons,
-            vec![
-                "package-x-generic-symbolic",
-                "x-office-document-symbolic",
-                "image-x-generic-symbolic",
-                "text-x-generic-symbolic"
-            ]
-        );
+        assert_eq!(m.attachments.len(), 4, "inline images are not chips");
+        assert!(m.attachments.iter().all(|c| c.icon == ATTACHMENT_ICON));
         assert_eq!(m.attachments[0].size, "1.5 MB");
     }
 
