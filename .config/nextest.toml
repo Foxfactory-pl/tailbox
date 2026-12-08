@@ -4,3 +4,8 @@
 slow-timeout = { period = "50ms", terminate-after = 10 }
 fail-fast = false
 status-level = "slow"
+
+# `cargo xtask it`: real servers in Docker, so the per-test budget is generous.
+[profile.it]
+slow-timeout = { period = "10s", terminate-after = 12 }
+fail-fast = false
