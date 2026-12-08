@@ -1,0 +1,318 @@
+using Gtk 4.0;
+using Adw 1;
+
+// Account setup: e-mail -> servers -> sign in -> testing -> done. The steps are driven by the
+// pure `vm::setup::SetupModel`; this file is layout only.
+template $TailboxSetupDialog: Adw.Dialog {
+  title: _("Add Account");
+  content-width: 480;
+  content-height: 600;
+
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar {
+      [start]
+      Gtk.Button back_button {
+        icon-name: "go-previous-symbolic";
+        tooltip-text: _("Back");
+        visible: false;
+      }
+    }
+
+    content: Gtk.ScrolledWindow {
+      hscrollbar-policy: never;
+      propagate-natural-height: true;
+
+      child: Adw.Clamp {
+        maximum-size: 420;
+
+        child: Gtk.Stack stack {
+          transition-type: slide_left_right;
+          vhomogeneous: false;
+          margin-start: 16;
+          margin-end: 16;
+          margin-bottom: 24;
+
+          // ---- 1. e-mail ----
+          Gtk.StackPage {
+            name: "email";
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+
+              Adw.StatusPage {
+                icon-name: "mail-unread-symbolic";
+                title: _("Add Your Account");
+                description: _("Enter your e-mail address. Tailbox looks up the server settings for you.");
+
+                styles [
+                  "compact",
+                ]
+              }
+
+              Gtk.ListBox {
+                selection-mode: none;
+
+                styles [
+                  "boxed-list",
+                ]
+
+                Adw.EntryRow email_row {
+                  title: _("E-mail address");
+                  input-purpose: email;
+                  show-apply-button: false;
+                }
+              }
+
+              Gtk.Label email_error {
+                visible: false;
+                wrap: true;
+                xalign: 0;
+
+                styles [
+                  "error",
+                ]
+              }
+
+              Gtk.Button email_continue {
+                label: _("Continue");
+                halign: center;
+
+                styles [
+                  "suggested-action",
+                  "pill",
+                ]
+              }
+            };
+          }
+
+          // ---- 2. servers ----
+          Gtk.StackPage {
+            name: "servers";
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+              margin-top: 12;
+
+              Gtk.Label {
+                label: _("Server Settings");
+                xalign: 0;
+
+                styles [
+                  "title-2",
+                ]
+              }
+
+              Gtk.Label servers_hint {
+                xalign: 0;
+                wrap: true;
+
+                styles [
+                  "dim-label",
+                ]
+              }
+
+              Adw.PreferencesGroup {
+                title: _("Incoming (IMAP)");
+
+                Adw.EntryRow imap_host {
+                  title: _("Server");
+                }
+
+                Adw.EntryRow imap_port {
+                  title: _("Port");
+                  input-purpose: digits;
+                }
+              }
+
+              Adw.PreferencesGroup {
+                title: _("Outgoing (SMTP)");
+
+                Adw.EntryRow smtp_host {
+                  title: _("Server");
+                }
+
+                Adw.EntryRow smtp_port {
+                  title: _("Port");
+                  input-purpose: digits;
+                }
+              }
+
+              Gtk.Label servers_error {
+                visible: false;
+                wrap: true;
+                xalign: 0;
+
+                styles [
+                  "error",
+                ]
+              }
+
+              Gtk.Button servers_next {
+                label: _("Next");
+                halign: center;
+
+                styles [
+                  "suggested-action",
+                  "pill",
+                ]
+              }
+            };
+          }
+
+          // ---- 3. sign in ----
+          Gtk.StackPage {
+            name: "signin";
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+              margin-top: 12;
+
+              Gtk.Label {
+                label: _("Sign In");
+                xalign: 0;
+
+                styles [
+                  "title-2",
+                ]
+              }
+
+              Gtk.Label signin_account {
+                xalign: 0;
+                wrap: true;
+
+                styles [
+                  "dim-label",
+                ]
+              }
+
+              Gtk.Box oauth_box {
+                orientation: vertical;
+                spacing: 12;
+
+                Gtk.Label {
+                  label: _("Your provider asks you to sign in on its own page. Tailbox never sees your password.");
+                  wrap: true;
+                  xalign: 0;
+                }
+
+                Gtk.Button oauth_button {
+                  halign: center;
+
+                  styles [
+                    "suggested-action",
+                    "pill",
+                  ]
+                }
+
+                Gtk.Button use_password_button {
+                  label: _("Use a password instead");
+                  halign: center;
+
+                  styles [
+                    "flat",
+                  ]
+                }
+              }
+
+              Gtk.Box password_box {
+                orientation: vertical;
+                spacing: 18;
+
+                Gtk.ListBox {
+                  selection-mode: none;
+
+                  styles [
+                    "boxed-list",
+                  ]
+
+                  Adw.PasswordEntryRow password_row {
+                    title: _("Password or app password");
+                  }
+                }
+
+                Gtk.Button password_button {
+                  label: _("Sign In");
+                  halign: center;
+
+                  styles [
+                    "suggested-action",
+                    "pill",
+                  ]
+                }
+              }
+
+              Gtk.Label signin_error {
+                visible: false;
+                wrap: true;
+                xalign: 0;
+
+                styles [
+                  "error",
+                ]
+              }
+            };
+          }
+
+          // ---- 4. testing ----
+          Gtk.StackPage {
+            name: "testing";
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+              valign: center;
+              margin-top: 96;
+              margin-bottom: 96;
+
+              Gtk.Spinner {
+                spinning: true;
+                width-request: 48;
+                height-request: 48;
+                halign: center;
+              }
+
+              Gtk.Label testing_status {
+                wrap: true;
+                justify: center;
+
+                styles [
+                  "title-4",
+                ]
+              }
+            };
+          }
+
+          // ---- 5. done ----
+          Gtk.StackPage {
+            name: "done";
+
+            child: Gtk.Box {
+              orientation: vertical;
+              spacing: 18;
+
+              Adw.StatusPage {
+                icon-name: "emblem-ok-symbolic";
+                title: _("Account Added");
+                description: _("Your messages will appear in a moment.");
+              }
+
+              Gtk.Button done_button {
+                label: _("Done");
+                halign: center;
+
+                styles [
+                  "suggested-action",
+                  "pill",
+                ]
+              }
+            };
+          }
+        };
+      };
+    };
+  };
+}

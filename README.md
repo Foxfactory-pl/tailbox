@@ -4,7 +4,7 @@ A small, fast IMAP/SMTP email client for Ubuntu that looks good. Built with Rust
 
 Tailbox supports multiple accounts and ships with a deliberately minimal feature set. Optional features exist, but stay hidden until you switch them on in Settings.
 
-> **Status: pre-alpha, M0 scaffold.** The workspace, CI gates and documentation exist; the app does not read mail yet. See the milestone table in [docs/DESIGN.md](docs/DESIGN.md#7-milestones-and-implementation-steps).
+> **Status: pre-alpha, UI shell (M4).** The three-pane window and account setup work against an in-memory demo backend (`cargo run -p tailbox -- --demo`); the real mail engine is still being wired in. See the milestone table in [docs/DESIGN.md](docs/DESIGN.md#7-milestones-and-implementation-steps).
 
 ## Why
 
@@ -28,6 +28,18 @@ Always on:
 - Desktop notifications through IMAP IDLE
 
 Optional, off by default: conversation threading, single-key shortcuts, star/flag, priority, read receipts, HTML compose, remote images, WebKit HTML view, signatures, per-account notification overrides.
+
+## Screenshots
+
+Taken from the demo backend (`tailbox --demo`), which shows three fake accounts.
+
+| Light | Dark |
+|---|---|
+| ![Main window, light](docs/screenshots/main-light.png) | ![Main window, dark](docs/screenshots/main-dark.png) |
+| ![Add account, light](docs/screenshots/setup-email-light.png) | ![Add account, dark](docs/screenshots/setup-email-dark.png) |
+| ![Server settings, light](docs/screenshots/setup-servers-light.png) | ![Server settings, dark](docs/screenshots/setup-servers-dark.png) |
+
+Regenerate them with `tailbox --demo --color-scheme light --screenshots docs/screenshots` (and `dark`) in a local terminal.
 
 ## Install
 

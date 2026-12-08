@@ -1,0 +1,21 @@
+//! View-models: pure functions from a [`Snapshot`](crate::Snapshot) to display data.
+//!
+//! Nothing in here touches GTK. Widgets read these structs and forward user intents as core
+//! `Action`s, so all presentation logic (which rows, which labels, which icon) is unit-tested
+//! without a display.
+
+pub mod colors;
+pub mod diff;
+pub mod empty;
+pub mod format;
+pub mod list;
+pub mod reader;
+pub mod setup;
+pub mod sidebar;
+
+pub use colors::{ACCOUNT_COLORS, account_color_index, initials};
+pub use empty::{EmptyKind, EmptyPage};
+pub use format::TimeCtx;
+pub use list::{ListVm, RowVm, list_vm, neighbour};
+pub use reader::{BlockVm, ChipVm, MessageVm, ReaderVm, reader_vm};
+pub use sidebar::{AccountVm, FolderRowVm, NavRow, SidebarVm, sidebar_vm};

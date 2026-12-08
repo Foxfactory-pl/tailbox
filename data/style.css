@@ -1,1 +1,142 @@
-/* Tailbox application stylesheet. Empty at M0; widget styling arrives with M4. */
+/* Tailbox stylesheet: calm, airy, and driven by libadwaita's named colors so that light/dark
+ * mode and the system accent color apply automatically. Written for GTK 4.14 (Ubuntu 24.04):
+ * no CSS variables and no :has(). */
+
+/* ---- account colors (stripes, avatars) ---- */
+@define-color acct0 #3584e4;
+@define-color acct1 #2ec27e;
+@define-color acct2 #e5a50a;
+@define-color acct3 #c061cb;
+@define-color acct4 #ed333b;
+@define-color acct5 #33b6c9;
+@define-color acct6 #ff7800;
+@define-color acct7 #7e8aa0;
+
+.account-color-0.avatar, .account-color-0 .avatar, .account-color-0.reader-avatar { background-color: @acct0; }
+.account-color-0.has-stripe .account-stripe { background-color: @acct0; }
+.account-color-1.avatar, .account-color-1 .avatar, .account-color-1.reader-avatar { background-color: @acct1; }
+.account-color-1.has-stripe .account-stripe { background-color: @acct1; }
+.account-color-2.avatar, .account-color-2 .avatar, .account-color-2.reader-avatar { background-color: @acct2; }
+.account-color-2.has-stripe .account-stripe { background-color: @acct2; }
+.account-color-3.avatar, .account-color-3 .avatar, .account-color-3.reader-avatar { background-color: @acct3; }
+.account-color-3.has-stripe .account-stripe { background-color: @acct3; }
+.account-color-4.avatar, .account-color-4 .avatar, .account-color-4.reader-avatar { background-color: @acct4; }
+.account-color-4.has-stripe .account-stripe { background-color: @acct4; }
+.account-color-5.avatar, .account-color-5 .avatar, .account-color-5.reader-avatar { background-color: @acct5; }
+.account-color-5.has-stripe .account-stripe { background-color: @acct5; }
+.account-color-6.avatar, .account-color-6 .avatar, .account-color-6.reader-avatar { background-color: @acct6; }
+.account-color-6.has-stripe .account-stripe { background-color: @acct6; }
+.account-color-7.avatar, .account-color-7 .avatar, .account-color-7.reader-avatar { background-color: @acct7; }
+.account-color-7.has-stripe .account-stripe { background-color: @acct7; }
+
+/* ---- sidebar ---------------------------------------------------------------------------- */
+.navigation-sidebar row.account-header {
+  margin-top: 14px;
+  padding: 4px 12px;
+  background: none;
+  opacity: 1;
+}
+
+.navigation-sidebar row.account-header:first-child { margin-top: 4px; }
+
+.avatar {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 50%;
+  color: white;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.account-name { font-weight: 600; font-size: 0.9rem; }
+.account-header .offline { color: @warning_color; }
+
+.navigation-sidebar row.folder-row { min-height: 36px; border-radius: 8px; }
+.navigation-sidebar row.folder-row label.folder-title { margin-left: 2px; }
+
+.unread-badge {
+  min-width: 18px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background-color: alpha(@accent_bg_color, 0.18);
+  color: @accent_color;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-feature-settings: "tnum";
+}
+
+/* ---- message list ------------------------------------------------------------------------ */
+listview.message-list { background: none; }
+
+listview.message-list > row { padding: 0; background: none; }
+
+.message-row {
+  margin: 2px 8px;
+  border-radius: 10px;
+  min-height: 68px;
+}
+
+.message-row:hover { background-color: alpha(currentColor, 0.05); }
+.message-row .account-stripe {
+  margin: 12px 0 12px 4px;
+  border-radius: 2px;
+  background: transparent;
+}
+
+.message-row .sender  { font-weight: 500; }
+.message-row .subject { font-size: 0.95rem; }
+.message-row .preview { font-size: 0.85rem; }
+.message-row .unread-dot { color: @accent_color; opacity: 0; }
+.message-row .star { color: @warning_color; }
+
+.message-row.unread .sender,
+.message-row.unread .subject { font-weight: 700; }
+.message-row.unread .unread-dot { opacity: 1; }
+.message-row:not(.unread) .sender { font-weight: 500; }
+.message-row:not(.unread) .subject { opacity: 0.85; }
+
+.message-row.selected,
+.message-row.selected:hover { background-color: alpha(@accent_bg_color, 0.16); }
+
+/* ---- reader ------------------------------------------------------------------------------ */
+.reader .reader-subject { font-size: 1.45rem; font-weight: 700; }
+.reader .reader-avatar {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 50%;
+  color: white;
+  font-weight: 700;
+}
+.reader .from-name { font-weight: 600; }
+.reader .reader-meta { font-size: 0.85rem; }
+.reader .reader-separator { margin: 4px 0; opacity: 0.6; }
+
+.reader .body-text {
+  font-size: 1.02rem;
+  line-height: 1.55;
+}
+
+.reader .quote {
+  padding: 4px 0 4px 14px;
+  border-left: 3px solid alpha(currentColor, 0.18);
+  opacity: 0.75;
+}
+
+.reader .signature { opacity: 0.55; font-size: 0.92rem; }
+
+.reader .quote-toggle {
+  padding: 2px 10px;
+  min-height: 24px;
+  font-size: 0.8rem;
+}
+
+.reader .attachment-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.07);
+}
+
+.reader .attachment-chip:hover { background-color: alpha(currentColor, 0.12); }
+
+/* ---- empty states and chrome ---------------------------------------------------------------- */
+statuspage > scrolledwindow > viewport > box { margin: 24px 12px; }

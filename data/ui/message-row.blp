@@ -1,0 +1,100 @@
+using Gtk 4.0;
+
+// One row of the virtualized message list.
+template $TailboxMessageRow: Gtk.Box {
+  styles [
+    "message-row",
+  ]
+
+  Gtk.Box stripe {
+    width-request: 4;
+
+    styles [
+      "account-stripe",
+    ]
+  }
+
+  Gtk.Box {
+    orientation: vertical;
+    spacing: 3;
+    hexpand: true;
+    margin-top: 10;
+    margin-bottom: 10;
+    margin-start: 12;
+    margin-end: 14;
+
+    Gtk.Box {
+      spacing: 8;
+
+      Gtk.Image unread_dot {
+        icon-name: "media-record-symbolic";
+        pixel-size: 10;
+
+        styles [
+          "unread-dot",
+        ]
+      }
+
+      Gtk.Label sender {
+        hexpand: true;
+        halign: fill;
+        xalign: 0;
+        ellipsize: end;
+        single-line-mode: true;
+
+        styles [
+          "sender",
+        ]
+      }
+
+      Gtk.Image star {
+        icon-name: "starred-symbolic";
+        pixel-size: 12;
+        visible: false;
+
+        styles [
+          "star",
+        ]
+      }
+
+      Gtk.Image attachment {
+        icon-name: "tailbox-attachment-symbolic";
+        pixel-size: 12;
+        visible: false;
+
+        styles [
+          "dim-label",
+        ]
+      }
+
+      Gtk.Label time {
+        styles [
+          "caption",
+          "dim-label",
+          "numeric",
+        ]
+      }
+    }
+
+    Gtk.Label subject {
+      xalign: 0;
+      ellipsize: end;
+      single-line-mode: true;
+
+      styles [
+        "subject",
+      ]
+    }
+
+    Gtk.Label preview {
+      xalign: 0;
+      ellipsize: end;
+      single-line-mode: true;
+
+      styles [
+        "preview",
+        "dim-label",
+      ]
+    }
+  }
+}

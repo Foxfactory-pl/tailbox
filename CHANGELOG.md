@@ -18,5 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `AccountSetup`: discover, verify a password or sign in with OAuth, test IMAP and SMTP, and store the secret only after the test succeeds; `forget` removes an account's secrets.
 - `[oauth] google_client_secret` config override and build-time `TAILBOX_GOOGLE_CLIENT_ID`, `TAILBOX_GOOGLE_CLIENT_SECRET`, `TAILBOX_MICROSOFT_CLIENT_ID`.
 - Documentation: OAuth client registration, built-in provider table, account setup and troubleshooting, and the manual QA checklist (`docs/QA_CHECKLIST.md`).
+- UI shell (M4): three-pane `AdwNavigationSplitView` window (sidebar, virtualized message list, reader) that collapses to one pane below 720 px, Blueprint templates, light/dark theming with the system accent color, empty states, undo toasts, `F5` / `Ctrl+Z` / arrow-key navigation.
+- Account setup dialog: e-mail, detected server settings (editable), password or "Sign in with Google/Microsoft", connection test.
+- `Backend` and `AccountSetupService` traits (the seam to the sync and auth crates) and an in-memory demo backend (`tailbox --demo`, `TAILBOX_DEMO=1`).
+- `tailbox --bench-startup`, `cargo xtask bench-startup` and `cargo xtask smoke`; results in `docs/perf/m4.md`.
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main

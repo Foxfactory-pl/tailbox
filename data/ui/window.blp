@@ -1,0 +1,262 @@
+using Gtk 4.0;
+using Adw 1;
+
+// Main window: sidebar | message list | reader. Below 720sp both split views collapse so that
+// only one pane is visible at a time. Logic lives in Rust view-models; this file is layout only.
+template $TailboxWindow: Adw.ApplicationWindow {
+  title: _("Tailbox");
+  default-width: 1120;
+  default-height: 720;
+  width-request: 360;
+  height-request: 480;
+
+  Adw.Breakpoint {
+    condition ("max-width: 720sp")
+
+    setters {
+      outer_split.collapsed: true;
+      inner_split.collapsed: true;
+    }
+  }
+
+  content: Adw.ToastOverlay toast_overlay {
+    child: Gtk.Stack main_stack {
+      transition-type: crossfade;
+
+      Gtk.StackPage {
+        name: "welcome";
+
+        child: Adw.ToolbarView {
+          [top]
+          Adw.HeaderBar {
+            show-title: false;
+          }
+
+          content: Adw.StatusPage welcome_page {
+            icon-name: "mail-unread-symbolic";
+            title: _("Welcome to Tailbox");
+            description: _("Add your first e-mail account to get started.");
+
+            child: Gtk.Button welcome_button {
+              label: _("Add Account");
+              halign: center;
+              action-name: "app.add-account";
+
+              styles [
+                "suggested-action",
+                "pill",
+              ]
+            };
+          };
+        };
+      }
+
+      Gtk.StackPage {
+        name: "mail";
+
+        child: Adw.NavigationSplitView outer_split {
+          min-sidebar-width: 220;
+          max-sidebar-width: 300;
+          sidebar-width-fraction: 0.2;
+
+          sidebar: Adw.NavigationPage {
+            title: _("Tailbox");
+
+            child: Adw.ToolbarView {
+              [top]
+              Adw.HeaderBar {
+                [start]
+                Gtk.Button {
+                  icon-name: "list-add-symbolic";
+                  tooltip-text: _("Add Account");
+                  action-name: "app.add-account";
+                }
+
+                [end]
+                Gtk.MenuButton {
+                  icon-name: "open-menu-symbolic";
+                  menu-model: primary_menu;
+                  primary: true;
+                  tooltip-text: _("Main Menu");
+                }
+              }
+
+              content: Gtk.ScrolledWindow {
+                hscrollbar-policy: never;
+
+                child: Gtk.ListBox sidebar_list {
+                  selection-mode: single;
+
+                  styles [
+                    "navigation-sidebar",
+                  ]
+                };
+              };
+
+              [bottom]
+              Gtk.Label indexing_label {
+                visible: false;
+                halign: start;
+                margin-start: 16;
+                margin-end: 16;
+                margin-top: 8;
+                margin-bottom: 8;
+                ellipsize: end;
+
+                styles [
+                  "caption",
+                  "dim-label",
+                ]
+              }
+            };
+          };
+
+          content: Adw.NavigationPage {
+            title: _("Messages");
+
+            child: Adw.NavigationSplitView inner_split {
+              min-sidebar-width: 300;
+              max-sidebar-width: 460;
+              sidebar-width-fraction: 0.34;
+
+              sidebar: Adw.NavigationPage list_page {
+                title: _("Messages");
+
+                child: Adw.ToolbarView {
+                  [top]
+                  Adw.HeaderBar {
+                    title-widget: Adw.WindowTitle list_title {
+                      title: _("Unified Inbox");
+                    };
+
+                    [end]
+                    Gtk.Button {
+                      icon-name: "view-refresh-symbolic";
+                      tooltip-text: _("Refresh (F5)");
+                      action-name: "win.refresh";
+                    }
+
+                    [end]
+                    Gtk.Spinner list_spinner {
+                      visible: false;
+                    }
+                  }
+
+                  content: Gtk.Stack list_stack {
+                    transition-type: crossfade;
+
+                    Gtk.StackPage {
+                      name: "list";
+
+                      child: Gtk.ScrolledWindow {
+                        hscrollbar-policy: never;
+
+                        child: Gtk.ListView message_list {
+                          single-click-activate: true;
+
+                          styles [
+                            "message-list",
+                          ]
+                        };
+                      };
+                    }
+
+                    Gtk.StackPage {
+                      name: "empty";
+
+                      child: Adw.StatusPage empty_page {
+                        icon-name: "folder-symbolic";
+                        title: _("No Messages");
+                        description: _("This folder is empty.");
+                      };
+                    }
+                  };
+                };
+              };
+
+              content: Adw.NavigationPage reader_page {
+                title: _("Message");
+
+                child: Adw.ToolbarView {
+                  [top]
+                  Adw.HeaderBar {
+                    show-title: false;
+                  }
+
+                  content: Gtk.Stack reader_stack {
+                    transition-type: crossfade;
+                    transition-duration: 150;
+
+                    Gtk.StackPage {
+                      name: "empty";
+
+                      child: Adw.StatusPage reader_empty_page {
+                        icon-name: "mail-read-symbolic";
+                        title: _("No Message Selected");
+                        description: _("Choose a message from the list to read it here.");
+                      };
+                    }
+
+                    Gtk.StackPage {
+                      name: "loading";
+
+                      child: Gtk.Spinner {
+                        spinning: true;
+                        halign: center;
+                        valign: center;
+                        width-request: 32;
+                        height-request: 32;
+                      };
+                    }
+
+                    Gtk.StackPage {
+                      name: "failed";
+
+                      child: Adw.StatusPage reader_failed_page {
+                        icon-name: "dialog-warning-symbolic";
+                        title: _("Could Not Load Message");
+                      };
+                    }
+
+                    Gtk.StackPage {
+                      name: "message";
+
+                      child: Gtk.ScrolledWindow reader_scroller {
+                        hscrollbar-policy: never;
+
+                        child: Adw.Clamp {
+                          maximum-size: 720;
+                          tightening-threshold: 560;
+
+                          child: Gtk.Box reader_box {
+                            orientation: vertical;
+                            spacing: 16;
+                            margin-top: 24;
+                            margin-bottom: 32;
+                            margin-start: 20;
+                            margin-end: 20;
+
+                            styles [
+                              "reader",
+                            ]
+                          };
+                        };
+                      };
+                    }
+                  };
+                };
+              };
+            };
+          };
+        };
+      }
+    };
+  };
+}
+
+menu primary_menu {
+  item (_("_Add Account…"), "app.add-account")
+  item (_("_Refresh"), "win.refresh")
+  item (_("_About Tailbox"), "app.about")
+  item (_("_Quit"), "app.quit")
+}
