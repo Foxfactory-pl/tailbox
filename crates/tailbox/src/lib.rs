@@ -22,6 +22,7 @@ pub mod drafts;
 pub mod live;
 pub mod motion;
 pub mod options;
+pub mod prefs_store;
 pub mod runner;
 pub mod runtime;
 pub mod store;

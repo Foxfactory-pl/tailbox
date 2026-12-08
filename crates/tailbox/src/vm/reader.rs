@@ -4,8 +4,8 @@ use super::colors::{account_color_index, initials};
 use super::format::{full_date, human_size};
 use crate::Snapshot;
 use tailbox_core::state::Reader;
-use tailbox_core::{Address, MessageId, ParsedMessage};
-use tailbox_mime::{Block, split_quotes};
+use tailbox_core::{Address, FeatureFlags, MessageId, ParsedMessage, Priority};
+use tailbox_mime::{Block, sanitize_html, split_quotes};
 
 /// A piece of the body.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +66,12 @@ pub struct MessageVm {
     pub blocks: Vec<BlockVm>,
     /// Real attachments (inline images excluded).
     pub attachments: Vec<ChipVm>,
+    /// "High priority" / "Low priority"; only with `FeatureFlags::priority` on and a priority
+    /// header that is not normal.
+    pub priority: Option<&'static str>,
+    /// Sanitized HTML for the optional `WebKit` view: only with `FeatureFlags::webkit_view` on
+    /// and an HTML part present (remote images stay removed unless `remote_images` is on).
+    pub html: Option<String>,
 }
 
 /// The reader pane.
@@ -155,7 +161,25 @@ fn message(snap: &Snapshot, id: &MessageId, p: &ParsedMessage, utc_offset: i32) 
                 icon: ATTACHMENT_ICON,
             })
             .collect(),
+        priority: priority_label(snap.app.settings.priority, p.priority),
+        html: html_for_view(&snap.app.settings, p.html.as_deref()),
     }
+}
+
+fn priority_label(enabled: bool, priority: Priority) -> Option<&'static str> {
+    match (enabled, priority) {
+        (true, Priority::High) => Some("High priority"),
+        (true, Priority::Low) => Some("Low priority"),
+        _ => None,
+    }
+}
+
+fn html_for_view(flags: &FeatureFlags, html: Option<&str>) -> Option<String> {
+    if !flags.webkit_view {
+        return None;
+    }
+    let html = html.filter(|h| !h.trim().is_empty())?;
+    Some(sanitize_html(html, flags.remote_images).html)
 }
 
 /// Build the reader pane. `utc_offset` is the local zone offset in seconds.
@@ -296,5 +320,85 @@ mod tests {
         assert_eq!(reader_vm(&s, 0), ReaderVm::Failed("boom".into()));
         s.app.selection.multi = vec![id(), id()];
         assert_eq!(reader_vm(&s, 0), ReaderVm::Multi(2));
+    }
+
+    fn message_with(flags: FeatureFlags, parsed: ParsedMessage) -> MessageVm {
+        let mut snap = snap_with(parsed);
+        snap.app.settings = flags;
+        let ReaderVm::Message(m) = reader_vm(&snap, 0) else {
+            panic!("expected a message");
+        };
+        *m
+    }
+
+    fn html_mail() -> ParsedMessage {
+        ParsedMessage {
+            priority: Priority::High,
+            text: "plain".into(),
+            html: Some(
+                "<p>hi</p><script>bad()</script><img src=\"https://t.example/p.gif\">".into(),
+            ),
+            ..ParsedMessage::default()
+        }
+    }
+
+    #[test]
+    fn hidden_features_stay_hidden_by_default() {
+        let m = message_with(FeatureFlags::default(), html_mail());
+        assert_eq!(m.priority, None);
+        assert_eq!(m.html, None);
+    }
+
+    #[test]
+    fn priority_shown_only_when_enabled_and_not_normal() {
+        let on = FeatureFlags {
+            priority: true,
+            ..FeatureFlags::default()
+        };
+        assert_eq!(
+            message_with(on, html_mail()).priority,
+            Some("High priority")
+        );
+        let low = ParsedMessage {
+            priority: Priority::Low,
+            ..ParsedMessage::default()
+        };
+        assert_eq!(message_with(on, low).priority, Some("Low priority"));
+        assert_eq!(message_with(on, ParsedMessage::default()).priority, None);
+    }
+
+    #[test]
+    fn html_is_sanitized_and_remote_images_blocked() {
+        let flags = FeatureFlags {
+            webkit_view: true,
+            ..FeatureFlags::default()
+        };
+        let html = message_with(flags, html_mail()).html.unwrap();
+        assert!(html.contains("<p>hi</p>"));
+        assert!(!html.contains("script") && !html.contains("t.example"));
+        let allow = FeatureFlags {
+            remote_images: true,
+            ..flags
+        };
+        assert!(
+            message_with(allow, html_mail())
+                .html
+                .unwrap()
+                .contains("t.example")
+        );
+    }
+
+    #[test]
+    fn no_html_part_means_no_html_view() {
+        let flags = FeatureFlags {
+            webkit_view: true,
+            ..FeatureFlags::default()
+        };
+        assert_eq!(message_with(flags, ParsedMessage::default()).html, None);
+        let blank = ParsedMessage {
+            html: Some("  ".into()),
+            ..ParsedMessage::default()
+        };
+        assert_eq!(message_with(flags, blank).html, None);
     }
 }

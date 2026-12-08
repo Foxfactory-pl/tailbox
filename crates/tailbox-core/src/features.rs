@@ -63,4 +63,34 @@ mod tests {
         assert!(!f.read_receipts && !f.html_compose && !f.remote_images);
         assert!(!f.webkit_view && !f.signatures);
     }
+
+    /// Snapshot of the whole default (DESIGN.md §1.1, M7 acceptance): every optional feature is
+    /// off; only desktop notifications and the folder tree are on. Adding a flag forces whoever
+    /// adds it to decide its default here.
+    #[test]
+    fn default_snapshot() {
+        assert_eq!(
+            FeatureFlags::default(),
+            FeatureFlags {
+                threading: false,
+                single_key_shortcuts: false,
+                star: false,
+                priority: false,
+                read_receipts: false,
+                html_compose: false,
+                remote_images: false,
+                webkit_view: false,
+                signatures: false,
+                notifications: true,
+                folder_tree: true,
+            }
+        );
+        let toml = toml::to_string_pretty(&FeatureFlags::default()).unwrap();
+        assert_eq!(
+            toml,
+            "threading = false\nsingle_key_shortcuts = false\nstar = false\npriority = false\n\
+             read_receipts = false\nhtml_compose = false\nremote_images = false\n\
+             webkit_view = false\nsignatures = false\nnotifications = true\nfolder_tree = true\n"
+        );
+    }
 }

@@ -13,6 +13,7 @@ pub mod empty;
 pub mod format;
 pub mod list;
 pub mod list_motion;
+pub mod prefs;
 pub mod reader;
 pub mod setup;
 pub mod shortcuts;
