@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tailbox_core::testing::FakeAuthProvider;
 use tailbox_core::{
-    Credentials, Envelope, Flags, MailboxRole, Secret, Security, ServerCfg, SmtpPort,
+    Credentials, Envelope, Flags, ImapPort, MailboxRole, Secret, Security, ServerCfg, SmtpPort,
 };
 use tailbox_sync::connect::{IdleEvent, ImapConnector};
 use tailbox_sync::imap::{TlsImapConnector, certs_from_pem};
@@ -37,7 +37,7 @@ fn auth(user: &str, password: &str) -> Arc<FakeAuthProvider> {
     }))
 }
 
-fn dovecot(user: &str, security: Security, ca: &[u8]) -> TlsImapConnector {
+pub(crate) fn dovecot(user: &str, security: Security, ca: &[u8]) -> TlsImapConnector {
     let port = match security {
         Security::Tls => port("TAILBOX_IT_IMAPS_PORT", 19993),
         Security::StartTls => port("TAILBOX_IT_IMAP_PORT", 19143),
@@ -54,7 +54,7 @@ fn dovecot(user: &str, security: Security, ca: &[u8]) -> TlsImapConnector {
 }
 
 /// Unique user per test run, so reruns against a long-lived container start empty.
-fn user(name: &str) -> String {
+pub(crate) fn user(name: &str) -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -62,7 +62,7 @@ fn user(name: &str) -> String {
     format!("{name}-{nanos}")
 }
 
-fn message(subject: &str, body: &str) -> Vec<u8> {
+pub(crate) fn message(subject: &str, body: &str) -> Vec<u8> {
     format!(
         "From: Ann <ann@example.com>\r\nTo: bob@example.com\r\nSubject: {subject}\r\n\
          Date: Thu, 07 Dec 2026 10:00:00 +0000\r\nMessage-ID: <{subject}@example.com>\r\n\
@@ -261,4 +261,181 @@ async fn greenmail_send_arrives() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(found, "sent message did not arrive in GreenMail");
+}
+
+// ---- engine and op executor against Dovecot ----------------------------------------------------
+
+mod engine {
+    use super::*;
+    use tailbox_core::testing::{FakeBodyCache, FakeRepository, FakeSearchIndex};
+    use tailbox_core::{
+        Account, AccountId, Action, AuthKind, Capabilities, MailRepository, OpId, OpKind,
+        PendingOp, SearchIndex, Timestamp, parse_query,
+    };
+    use tailbox_sync::context::{AccountContext, EventSink, PauseSwitch};
+    use tailbox_sync::engine::{IndexStep, SyncEngine};
+    use tailbox_sync::ops::OpExecutor;
+    use tailbox_sync::settings::SyncSettings;
+    use tailbox_sync::time::TokioClock;
+
+    struct Env {
+        imap: Arc<dyn ImapPort>,
+        caps: Capabilities,
+        repo: FakeRepository,
+        index: FakeSearchIndex,
+        ctx: AccountContext,
+        rx: async_channel::Receiver<Action>,
+    }
+
+    async fn env(name: &str, ca: &[u8]) -> Env {
+        let user = user(name);
+        let imap = dovecot(&user, Security::Tls, ca).connect().await.unwrap();
+        let caps = imap.capabilities().await.unwrap();
+        let (events, rx) = EventSink::channel();
+        let repo = FakeRepository::new();
+        let index = FakeSearchIndex::new();
+        let server = ServerCfg {
+            host: "localhost".into(),
+            port: 993,
+            security: Security::Tls,
+        };
+        let ctx = AccountContext {
+            account: Account {
+                id: AccountId::new(user.clone()),
+                display_name: user.clone(),
+                email: format!("{user}@example.com"),
+                imap: server.clone(),
+                smtp: server,
+                auth: AuthKind::Password,
+                special_folders: Vec::new(),
+            },
+            repo: Arc::new(repo.clone()),
+            index: Arc::new(index.clone()),
+            cache: Arc::new(FakeBodyCache::new()),
+            clock: Arc::new(TokioClock::starting_at(Timestamp::from_secs(1_800_000_000))),
+            events,
+            settings: SyncSettings {
+                index_batch: 7,
+                initial_headers: 5,
+                header_batch: 6,
+                index_throttle: Duration::ZERO,
+                ..SyncSettings::default()
+            },
+            pause: PauseSwitch::new().gate(),
+        };
+        Env {
+            imap,
+            caps,
+            repo,
+            index,
+            ctx,
+            rx,
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker servers: cargo xtask it"]
+    async fn full_sync_backfill_index_and_incremental() {
+        let ca = require_servers!();
+        let e = env("sync", &ca).await;
+        for i in 0..20 {
+            let body = if i == 3 {
+                "zażółć gęślą jaźń"
+            } else {
+                "plain"
+            };
+            e.imap
+                .append("INBOX", Flags::EMPTY, &message(&format!("m{i}"), body))
+                .await
+                .unwrap();
+        }
+        let engine = SyncEngine::new(e.ctx.clone(), e.imap.clone(), e.caps);
+        engine.sync_all(false).await.unwrap();
+        let account = e.ctx.account.id.clone();
+        assert_eq!(e.repo.uids(&account, "INBOX").unwrap().len(), 5);
+        while engine.backfill_step().await.unwrap() {}
+        assert_eq!(e.repo.uids(&account, "INBOX").unwrap().len(), 20);
+
+        loop {
+            match engine.index_step().await.unwrap() {
+                IndexStep::Done => break,
+                IndexStep::Indexed { .. } => {}
+                IndexStep::Paused => panic!("not paused"),
+            }
+        }
+        assert_eq!(e.index.len(), 20);
+        let hits = e.index.search(&parse_query("zazolc"), 10).unwrap();
+        assert_eq!(hits.len(), 1, "diacritic-insensitive body search");
+
+        // incremental: one new message, one remote flag change, one remote expunge
+        let other = super::dovecot(account.as_str(), Security::Tls, &ca)
+            .connect()
+            .await
+            .unwrap();
+        let uids = other.list_uids("INBOX").await.unwrap();
+        other
+            .store_flags("INBOX", &[uids[0]], Flags::SEEN, Flags::EMPTY)
+            .await
+            .unwrap();
+        other.expunge("INBOX", &[uids[1]]).await.unwrap();
+        other
+            .append("INBOX", Flags::EMPTY, &message("late", "arrived later"))
+            .await
+            .unwrap();
+        while e.rx.try_recv().is_ok() {}
+        let report = engine.sync_mailbox("INBOX", true).await.unwrap();
+        assert_eq!((report.new, report.removed), (1, 1), "{report:?}");
+        assert!(report.changed >= 1, "{report:?}");
+        assert_eq!(e.repo.uids(&account, "INBOX").unwrap().len(), 20);
+        assert_eq!(e.index.search(&parse_query("arrived"), 10).unwrap().len(), 1);
+        let synced = std::iter::from_fn(|| e.rx.try_recv().ok())
+            .any(|a| matches!(a, Action::HeadersSynced { new_mail: true, .. }));
+        assert!(synced);
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker servers: cargo xtask it"]
+    async fn ops_move_to_trash_and_archive() {
+        let ca = require_servers!();
+        let e = env("move", &ca).await;
+        for i in 0..3 {
+            e.imap
+                .append("INBOX", Flags::EMPTY, &message(&format!("o{i}"), "x"))
+                .await
+                .unwrap();
+        }
+        let engine = SyncEngine::new(e.ctx.clone(), e.imap.clone(), e.caps);
+        engine.sync_all(false).await.unwrap();
+        let account = e.ctx.account.id.clone();
+        let rows = e.repo.messages(&account, "INBOX", 10, 0).unwrap();
+        assert_eq!(rows.len(), 3);
+
+        let mut ops = OpExecutor::new(e.ctx.clone());
+        let now = e.ctx.clock.now();
+        let op = |id, kind, i: usize| PendingOp {
+            id: OpId(id),
+            kind,
+            targets: vec![rows[i].id.clone()],
+            not_before: now,
+            attempts: 0,
+        };
+        ops.enqueue(op(1, OpKind::Delete, 0)).await.unwrap();
+        ops.enqueue(op(2, OpKind::Archive, 1)).await.unwrap();
+        ops.enqueue(op(3, OpKind::MarkRead(true), 2)).await.unwrap();
+        ops.enqueue(op(4, OpKind::Spam, 2)).await.unwrap();
+        ops.cancel(OpId(4)).await.unwrap(); // undone: must never reach the server
+        for id in 1..=3 {
+            ops.release(OpId(id));
+        }
+        let summary = ops.run_due(e.imap.as_ref(), &e.caps).await;
+        assert_eq!(summary.succeeded, 3, "{summary:?}");
+        assert_eq!(e.imap.list_uids("Trash").await.unwrap().len(), 1);
+        assert_eq!(e.imap.list_uids("Archive").await.unwrap().len(), 1);
+        assert_eq!(e.imap.list_uids("Junk").await.unwrap().len(), 0);
+        let inbox = e.imap.list_uids("INBOX").await.unwrap();
+        assert_eq!(inbox.len(), 1);
+        let h = e.imap.fetch_headers("INBOX", &inbox).await.unwrap();
+        assert_eq!(h[0].flags, Flags::SEEN);
+        assert_eq!(e.repo.pending_ops().unwrap(), Vec::new());
+    }
 }
