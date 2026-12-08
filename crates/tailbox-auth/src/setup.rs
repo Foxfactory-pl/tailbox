@@ -266,7 +266,7 @@ impl AccountSetup {
     /// servers, then store the refresh token.
     ///
     /// # Errors
-    /// See [`sign_in`](crate::oauth::sign_in); plus the probe's errors. Nothing is stored on error.
+    /// See [`crate::oauth::sign_in`]; plus the probe's errors. Nothing is stored on error.
     pub async fn sign_in_oauth(
         &self,
         draft: &AccountDraft,

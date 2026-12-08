@@ -1,7 +1,7 @@
 //! The HTTP port used for `OAuth2` token requests and autoconfig lookups.
 //!
 //! [`HttpClient`] keeps the network out of unit tests: tests use
-//! [`testing::FakeHttp`](crate::testing::FakeHttp), production uses [`ReqwestHttp`]
+//! `testing::FakeHttp` (feature `test-fakes`), production uses [`ReqwestHttp`]
 //! (rustls with the system certificate store, redirects disabled).
 
 use async_trait::async_trait;

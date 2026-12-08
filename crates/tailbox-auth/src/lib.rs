@@ -17,7 +17,7 @@
 //!
 //! Nothing here touches the network or the keyring in unit tests: every dependency is a
 //! port (`HttpClient`, `SecretStore`, `Clock`, `BrowserLauncher`, [`ServerProbe`]) with a
-//! fake in `tailbox_core::testing` or in [`testing`] (Cargo feature `test-fakes`).
+//! fake in `tailbox_core::testing` or in `tailbox_auth::testing` (Cargo feature `test-fakes`).
 #![deny(missing_docs)]
 // `assert!(x.is_empty())` reads better in tests than comparing with an empty literal.
 #![cfg_attr(test, allow(clippy::assert_is_empty))]
