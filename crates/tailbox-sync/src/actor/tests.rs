@@ -665,6 +665,8 @@ async fn outbox_is_restored_when_the_actor_starts() {
     let mut ev = Events::new(env.rx.clone());
     ev.wait_for("replayed", |a| matches!(a, Action::SendFinished(SendId(9))))
         .await;
+    // SendFinished precedes the APPEND stage; let it finish before checking the store.
+    ev.settle(Duration::from_millis(10)).await;
     assert!(store.load(&env.account.id).unwrap().is_empty());
     h.send(ActorCommand::Shutdown);
     task.await.unwrap();
