@@ -1039,6 +1039,52 @@ fn search_flow_and_stale_results() {
 }
 
 #[test]
+fn search_summaries_follow_results_and_ignore_stale_text() {
+    let mut s = loaded(1);
+    reduce(&mut s, Action::Search("hello".into()));
+    let m = |uid| row(&inbox("a", uid), Flags::EMPTY);
+    // summaries of another query are dropped
+    reduce(
+        &mut s,
+        Action::SearchSummaries {
+            text: "old".into(),
+            messages: vec![m(1)],
+        },
+    );
+    assert!(s.search.summaries.is_empty());
+    reduce(
+        &mut s,
+        Action::SearchSummaries {
+            text: "hello".into(),
+            messages: vec![m(1), m(2)],
+        },
+    );
+    assert_eq!(s.search.summaries.len(), 2);
+    // results that do not list a summary prune it
+    reduce(
+        &mut s,
+        Action::SearchResults {
+            text: "hello".into(),
+            ids: vec![inbox("a", 2)],
+        },
+    );
+    assert_eq!(s.search.summaries, vec![m(2)]);
+    // a message that disappears is removed from both
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![],
+            removed: vec![inbox("a", 2)],
+            end_reached: false,
+            new_mail: false,
+        },
+    );
+    assert!(s.search.summaries.is_empty());
+}
+
+#[test]
 fn empty_search_and_clear_reset() {
     for action in [Action::Search("   ".into()), Action::ClearSearch] {
         let mut s = loaded(1);

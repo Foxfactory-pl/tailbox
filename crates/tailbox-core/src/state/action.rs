@@ -97,6 +97,13 @@ pub enum Action {
         /// Matching messages, best first.
         ids: Vec<MessageId>,
     },
+    /// Display data of the hits of a search (follows `SearchResults`).
+    SearchSummaries {
+        /// The query text they answer.
+        text: String,
+        /// Summaries of the hits, any order.
+        messages: Vec<MessageSummary>,
+    },
     /// A search failed.
     SearchFailed {
         /// The query text it answered.

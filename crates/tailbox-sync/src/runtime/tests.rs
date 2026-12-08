@@ -573,6 +573,10 @@ async fn run_search_answers_with_results_or_failure() {
             ids: vec![inbox_id(5)]
         }
     );
+    let a =
+        h.ev.wait_for("summaries", |a| matches!(a, Action::SearchSummaries { .. }))
+            .await;
+    assert!(matches!(a, Action::SearchSummaries { text, .. } if text == "report"));
     h.env.index.fail_next(PortError::Storage("corrupt".into()));
     h.apply(Effect::RunSearch {
         query: parse_query("x"),

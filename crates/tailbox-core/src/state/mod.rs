@@ -180,6 +180,11 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
         Action::BodyFetched(id, parsed) => body_loaded(state, id, Ok(*parsed)),
         Action::BodyFailed(id, error) => body_loaded(state, id, Err(error)),
         Action::SearchResults { text, ids } => search_results(state, &text, ids),
+        Action::SearchSummaries { text, messages } => {
+            if state.search.text == text {
+                state.search.summaries = messages;
+            }
+        }
         Action::SearchFailed { text, error } => search_failed(state, &text, error),
         Action::OpSucceeded(id) => {
             state.pending_ops.retain(|t| t.op.id != id);
@@ -555,6 +560,7 @@ fn headers_synced(
     }
     state.selection.multi.retain(|m| !gone.contains(m));
     state.search.results.retain(|m| !gone.contains(m));
+    state.search.summaries.retain(|m| !gone.contains(&m.id));
 }
 
 /// The unified list has reached its end when every account's inbox has.
@@ -642,6 +648,8 @@ fn search_results(state: &mut AppState, text: &str, ids: Vec<MessageId>) {
         .filter(|id| !overlay.is_hidden(id) && seen.insert(id.clone()))
         .collect();
     state.search.state = SearchState::Done;
+    let keep: HashSet<&MessageId> = state.search.results.iter().collect();
+    state.search.summaries.retain(|m| keep.contains(&m.id));
 }
 
 // ---- sending and settings -------------------------------------------------------------------

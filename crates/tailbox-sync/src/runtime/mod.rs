@@ -94,6 +94,8 @@ pub use load_more::PAGE;
 
 /// Most hits a `RunSearch` returns.
 pub const SEARCH_LIMIT: u32 = 200;
+/// Most hits whose display data a search fetches.
+const SEARCH_SUMMARY_LIMIT: usize = 200;
 
 /// How long [`SyncRuntime::shutdown`] (and account removal) waits for an actor to stop
 /// before aborting its task.
@@ -438,16 +440,29 @@ impl Dispatcher {
             }
             Effect::RunSearch { query, text } => {
                 let index = Arc::clone(&self.deps.index);
+                let repo = Arc::clone(&self.deps.repo);
                 let events = self.events.clone();
                 self.spawn_helper(async move {
                     let result = blocking(move || index.search(&query, SEARCH_LIMIT)).await;
-                    events.emit(match result {
-                        Ok(ids) => Action::SearchResults { text, ids },
-                        Err(e) => Action::SearchFailed {
+                    match result {
+                        Ok(ids) => {
+                            events.emit(Action::SearchResults {
+                                text: text.clone(),
+                                ids: ids.clone(),
+                            });
+                            // Display data for the hits; a failure leaves the rows to the ids.
+                            let shown: Vec<_> =
+                                ids.into_iter().take(SEARCH_SUMMARY_LIMIT).collect();
+                            if let Ok(messages) = blocking(move || repo.get_messages(&shown)).await
+                            {
+                                events.emit(Action::SearchSummaries { text, messages });
+                            }
+                        }
+                        Err(e) => events.emit(Action::SearchFailed {
                             text,
                             error: e.to_string(),
-                        },
-                    });
+                        }),
+                    }
                 });
             }
             Effect::LoadMore { view, before } => {
