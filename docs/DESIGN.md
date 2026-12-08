@@ -88,8 +88,8 @@ tailbox/
 │   ├── tailbox-core/           # domain types, AppState, Action, reduce(), ports (traits), feature flags, config model
 │   ├── tailbox-mime/           # parse (mail-parser), html→text, sanitize (ammonia), compose/build (mail-builder)
 │   ├── tailbox-store/          # SQLite schema + migrations, MailRepository, SearchIndex (FTS5), body LRU cache
-│   ├── tailbox-auth/           # PasswordAuth, OAuth2 (PKCE + loopback), token refresh, SecretStore impls
-│   ├── tailbox-sync/           # AccountActor, SyncEngine, op queue, IMAP/SMTP adapters, autodiscovery
+│   ├── tailbox-auth/           # PasswordAuth, OAuth2 (PKCE + loopback), token refresh, SecretStore impls, autodiscovery
+│   ├── tailbox-sync/           # AccountActor, SyncEngine, op queue, IMAP/SMTP adapters
 │   └── tailbox/                # GTK4/libadwaita app: widgets, view-models, motion, effect runner
 ├── data/                       # .desktop, AppStream metainfo, icons, GResource, CSS
 ├── docs/                       # this file, ARCHITECTURE.md, TESTING.md, USER_GUIDE.md, adr/
@@ -149,10 +149,11 @@ Migrations are embedded SQL files run at startup (`rusqlite_migration`). Each mi
 
 - `trait AuthProvider { async fn credentials(&self) -> Result<Credentials>; async fn invalidate(&self); }`
 - **Password:** read from the Secret Service through **`oo7`** (pure Rust, and it also talks to the Flatpak secret portal).
-- **OAuth2:** uses the `oauth2` crate with Authorization Code + **PKCE**, a **loopback redirect** on `127.0.0.1:<random port>` (RFC 8252), and the system browser opened through `gtk::UriLauncher`. Refresh tokens go in the keyring, and access tokens are refreshed 60 s before they expire.
+- **OAuth2:** uses the `oauth2` crate with Authorization Code + **PKCE**, a **loopback redirect** on `127.0.0.1:<random port>` (RFC 8252), and the system browser opened through the core `BrowserLauncher` port (implemented with `gtk::UriLauncher` in the app). Refresh tokens go in the keyring, and access tokens are refreshed 60 s before they expire.
   - Google: scope `https://mail.google.com/`. Microsoft: `IMAP.AccessAsUser.All SMTP.Send offline_access`.
   - The client IDs are compiled in and **can be overridden in config** (see risk R1).
 - `trait SecretStore` has an `oo7` implementation and an in-memory fake for tests.
+- Change in M3: server autodiscovery lives in `tailbox-auth` (module `discovery`) rather than `tailbox-sync`, so the two crates could be built in parallel; it needs only HTTP and core types.
 
 ### 2.7 MIME and rendering (tailbox-mime)
 
@@ -272,7 +273,7 @@ Each milestone ends with green CI (fmt, clippy, tests ≤ 5 s, coverage ≥ 90 %
 | **M0** Scaffold | workspace, CI (GitHub Actions), lint/coverage gates, docs skeleton, ADR 001–014 | `Cargo.toml`, `.github/workflows/ci.yml`, `xtask/`, `docs/adr/*` | `cargo xtask ci` passes locally and in CI; the empty app opens an `AdwApplicationWindow` |
 | **M1** Core + MIME + Store | domain types, reducer, query parser, MIME parse/convert, SQLite schema, FTS search | `crates/tailbox-{core,mime,store}` | ≥ 95 % coverage on those crates; search bench p95 ≤ 20 ms at 100k rows; corpus of ≥ 30 real-world `.eml` files parses without panics |
 | **M2** Sync engine | AccountActor, header sync, CONDSTORE/QRESYNC, op queue with undo window, initial resumable index | `crates/tailbox-sync` | FakeImap tests cover: first sync, incremental sync, UIDVALIDITY reset, VANISHED, interrupted index resumes from checkpoint, undo within 5 s sends zero commands; integration test against Dovecot passes |
-| **M3** Auth | password + keyring, OAuth2 Google/Microsoft, autodiscovery | `crates/tailbox-auth`, `sync/src/discovery.rs` | token refresh and expiry tested with a fake clock; manual sign-in verified with a Gmail and an Outlook test account; cyberFolks account works with a password |
+| **M3** Auth | password + keyring, OAuth2 Google/Microsoft, autodiscovery | `crates/tailbox-auth`, `auth/src/discovery/` | token refresh and expiry tested with a fake clock; manual sign-in verified with a Gmail and an Outlook test account; cyberFolks account works with a password |
 | **M4** UI shell | sidebar, virtualized list, text reader, account setup flow | `crates/tailbox/src/ui/*`, `data/ui/*.blp` | start ≤ 300 ms with a warm cache; idle RSS ≤ 50 MB with 3 accounts |
 | **M5** Actions + motion + compose | delete/archive/spam/read with the animations in §2.8, undo toasts, compose/reply/forward/send, outbox | `ui/motion/*`, `ui/compose/*` | motion-model tests for every transition; reduced-motion makes them instant; sending works offline-then-online |
 | **M6** Search + notifications | search UI and syntax, indexing progress, IDLE + notifications | `ui/search/*`, `sync/src/idle.rs` | new mail notification appears within 5 s on Dovecot; search returns results as you type (debounced 80 ms) |

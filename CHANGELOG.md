@@ -13,5 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Documentation: design plan, architecture, testing guide, user guide and provider skeletons, contributing guide, security policy.
 - Architecture decision records 0001 to 0014 (MADR format).
 - GPL-3.0-or-later license.
+- `tailbox-auth`: `KeyringSecretStore` (GNOME Keyring or the Flatpak secret portal via `oo7`), `PasswordAuth` for password and app-password accounts, and `OAuth2Auth` for Gmail and Microsoft 365 (PKCE with a one-shot loopback redirect on 127.0.0.1, token refresh 60 s before expiry, rotated refresh tokens stored, XOAUTH2).
+- Server autodiscovery in `tailbox-auth`: built-in provider table (Gmail, Outlook, Fastmail, iCloud, Yahoo, Onet, WP, Interia, o2, cyberFolks helper), domain autoconfig, Thunderbird ISPDB and hostname guesses.
+- `AccountSetup`: discover, verify a password or sign in with OAuth, test IMAP and SMTP, and store the secret only after the test succeeds; `forget` removes an account's secrets.
+- `[oauth] google_client_secret` config override and build-time `TAILBOX_GOOGLE_CLIENT_ID`, `TAILBOX_GOOGLE_CLIENT_SECRET`, `TAILBOX_MICROSOFT_CLIENT_ID`.
+- Documentation: OAuth client registration, built-in provider table, account setup and troubleshooting, and the manual QA checklist (`docs/QA_CHECKLIST.md`).
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main

@@ -8,23 +8,42 @@ Tailbox targets Ubuntu 24.04 LTS and newer. Install instructions will be added w
 
 ## Account setup
 
-Tailbox tries, in order: its built-in provider table, Thunderbird autoconfig (ISPDB), then manual entry. Only TLS connections are offered (IMAP 993, SMTP 465 or STARTTLS); plaintext is refused. Passwords and tokens are stored in the GNOME Keyring, never in `config.toml`.
+Choose **Add account**, type your e-mail address and Tailbox looks up the servers: its built-in provider table first, then the domain's own autoconfig file, then Thunderbird's ISPDB, then common host names (`imap.`, `mail.`, the bare domain). If nothing works you can enter the servers by hand. Only TLS connections are offered (IMAP 993, SMTP 465 or STARTTLS); plaintext is refused. Provider settings are listed in [PROVIDERS.md](PROVIDERS.md).
 
-### Gmail (OAuth)
+Tailbox connects to both the IMAP and the SMTP server before it saves anything. If the test fails, nothing is stored and you can correct the settings or password and retry.
 
-To be completed. Sign-in opens your system browser and returns to a loopback address on 127.0.0.1. Google restricts unverified apps that request the full-mail scope, so a user-supplied OAuth client ID can be set in config. See [PROVIDERS.md](PROVIDERS.md).
+**What is stored where.** Server settings and the account list go in `config.toml` (no secrets). Passwords, app passwords and OAuth refresh tokens go only in the GNOME Keyring (or the secret portal in Flatpak), and only after the connection test succeeded. OAuth access tokens are kept in memory and never written to disk. Removing an account deletes its keyring items. You can inspect them in Seahorse ("Passwords and Keys"); they are named "Tailbox password for ..." and "Tailbox OAuth refresh token for ...".
 
-### Outlook / Microsoft 365 (OAuth)
+### Password accounts
 
-To be completed. Some work tenants block third-party IMAP access; if sign-in fails, see [PROVIDERS.md](PROVIDERS.md).
+For providers that accept your normal password (for example cyberFolks and most small hosts), enter the address and password. The login name is the full address unless you change it. For cyberFolks the server is the `sNNN.cyber-folks.pl` host from your hosting panel.
 
 ### App passwords
 
-To be completed. For providers that require them (Gmail without OAuth, iCloud), create an app-specific password in the provider's account settings and enter it in place of your normal password.
+Some providers refuse your normal password for mail programs; create an app password and enter it in place of the password:
 
-### Other providers (password)
+| Provider | Where to create it |
+|---|---|
+| Gmail | myaccount.google.com, Security, 2-Step Verification, App passwords (2-Step Verification must be on) |
+| Yahoo | Account Security, Generate app password |
+| iCloud | appleid.apple.com, Sign-In and Security, App-Specific Passwords |
+| Fastmail | Settings, Privacy & Security, Integrations, New app password |
 
-To be completed. Enter server names manually if autodiscovery finds nothing.
+### Gmail (OAuth)
+
+Choose **Sign in with Google**. Tailbox opens your system browser on Google's consent page; after you approve, the browser shows "Signed in" (a page on 127.0.0.1) and you can close the tab. Tailbox waits 5 minutes for you. Google warns that the app is unverified while it is in testing mode (risk R1): click Advanced and continue, or use an app password instead. To use your own OAuth client, see [PROVIDERS.md](PROVIDERS.md).
+
+### Outlook / Microsoft 365 (OAuth)
+
+Choose **Sign in with Microsoft**; it works like Gmail. Outlook.com, Hotmail and Live accounts can only use OAuth. Some work tenants block third-party IMAP; see Troubleshooting.
+
+### Polish providers (Onet, WP, Interia, o2)
+
+These must allow IMAP first: sign in to the webmail, open the mail settings and enable access from mail programs (IMAP). Some, such as Onet, may also ask for an app password. These settings are not verified yet, so if the connection test fails, check the host names in [PROVIDERS.md](PROVIDERS.md) and enter them manually.
+
+### Other providers (manual entry)
+
+If autodiscovery finds nothing, enter the IMAP and SMTP host, port and security (TLS or STARTTLS) yourself, with your login name and password.
 
 ## Reading and managing mail
 
@@ -68,4 +87,11 @@ Each is a switch in Settings, hidden or off until enabled.
 
 ## Troubleshooting
 
-To be completed.
+| Symptom | Cause and fix |
+|---|---|
+| "No OAuth client id is configured" | This build has no built-in Google or Microsoft client id. Register your own and put it in `config.toml` (see [PROVIDERS.md](PROVIDERS.md)), or use an app password. |
+| "The sign-in expired or was revoked; sign in again" (`invalid_grant`) | The refresh token no longer works: you revoked access, changed the password, or Google's testing mode expired it (7 days). Remove the account's sign-in and sign in again from the account settings. |
+| Microsoft 365 work account fails after sign-in | Your tenant may block third-party IMAP or require administrator consent. Ask the administrator to enable IMAP and SMTP AUTH for your mailbox and to approve the app; see [PROVIDERS.md](PROVIDERS.md). |
+| "Sign-in timed out after 300 s" | The browser redirect never arrived (tab closed, wrong browser profile, firewall blocking 127.0.0.1). Start the sign-in again. |
+| "keyring: ..." error, or no password prompt | The keyring is locked or no Secret Service is running. Unlock "Login" in Seahorse (or log out and in again) and retry. |
+| Password rejected but correct | Provider needs an app password or IMAP enabled (Gmail, Yahoo, iCloud, Polish providers). See the sections above. |

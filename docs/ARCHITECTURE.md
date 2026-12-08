@@ -36,8 +36,8 @@ Hexagonal core with unidirectional data flow.
 | `tailbox-core` | domain types, `AppState`, `Action`, `reduce()`, ports (traits), feature flags, config model, query parser, `testing` fakes (feature `test-fakes`) |
 | `tailbox-mime` | parse (`mail-parser`), html to text (`html2text`), sanitize (`ammonia`), compose (`mail-builder`) |
 | `tailbox-store` | SQLite schema and migrations, `MailRepository`, `SearchIndex` (FTS5), body LRU cache |
-| `tailbox-auth` | password auth, OAuth2 (PKCE + loopback), token refresh, `SecretStore` implementations |
-| `tailbox-sync` | `AccountActor`, `SyncEngine`, op queue, IMAP/SMTP adapters, autodiscovery |
+| `tailbox-auth` | password auth, OAuth2 (PKCE + loopback), token refresh, `SecretStore` implementations, server autodiscovery, account setup flow |
+| `tailbox-sync` | `AccountActor`, `SyncEngine`, op queue, IMAP/SMTP adapters |
 | `tailbox` | GTK4/libadwaita app: widgets, view-models, motion, effect runner |
 | `xtask` | `cargo xtask` automation (ci, test, coverage, deny, doc) |
 
@@ -84,9 +84,84 @@ One `AccountActor` per account, with a command connection and (when notification
 
 ## Authentication (tailbox-auth)
 
-- `AuthProvider` returns credentials and can be invalidated. `SecretStore` has an `oo7` implementation and an in-memory fake.
-- Password: read from the Secret Service through `oo7` (also works with the Flatpak secret portal).
-- OAuth2: Authorization Code with PKCE, loopback redirect on `127.0.0.1:<random port>` (RFC 8252), system browser via `gtk::UriLauncher`. Refresh tokens in the keyring; access tokens refreshed 60 s before expiry. Client IDs are compiled in and overridable in config.
+`tailbox-auth` depends only on `tailbox-core`. Every outside dependency is a port (`HttpClient`, `SecretStore`, `Clock`, `BrowserLauncher`, `ServerProbe`), so unit tests need no network, keyring or browser.
+
+| Module | Contents |
+|---|---|
+| `secrets` | `KeyringSecretStore`: core `SecretStore` on `oo7` |
+| `password` | `PasswordAuth`: LOGIN/PLAIN `AuthProvider` |
+| `oauth` | `OAuthClient` presets, `sign_in` (PKCE + loopback), `refresh`, `OAuth2Auth`, XOAUTH2 string |
+| `discovery` | `Discovery` chain, `builtin` table, `autoconfig` parser, `guess`es |
+| `setup` | `AccountSetup`, `AccountDraft`, `VerifiedAccount`, `ServerProbe` |
+| `http` | `HttpClient` port and `ReqwestHttp` |
+| `testing` | `FakeHttp`, `FakeServerProbe` (feature `test-fakes`) |
+
+**Secrets.** `KeyringSecretStore::open()` uses `oo7::Keyring::new()`: the Secret Service on the host, the secret portal inside Flatpak. One keyring item per secret, with these attributes:
+
+| Attribute | Value |
+|---|---|
+| `xdg:schema` | `pl.foxfactory.Tailbox.Secret` |
+| `application` | `tailbox` |
+| `account` | the account id |
+| `kind` | `password` or `refresh-token` |
+
+Labels read "Tailbox password for `<id>`" and "Tailbox OAuth refresh token for `<id>`". Only the thin `oo7` glue (`secrets/keyring.rs`) needs D-Bus; the rest runs against a `KeyringBackend` trait. Secret values are wrapped in `Secret`/`Redacted` and never appear in `Debug` output or logs.
+
+**`PasswordAuth`.** Reads the password from the store on first use and caches it in memory; `invalidate()` drops the cache so the next call reads the store again. A missing password is `PortError::Auth`.
+
+**OAuth2 sign-in** (`oauth::sign_in`):
+
+1. Bind a listener on `127.0.0.1` with a random port; the redirect URI is `http://127.0.0.1:<port>/`.
+2. Build the authorization URL: PKCE S256 challenge, random `state`, optional `login_hint` (the address), provider-specific parameters (Google: `access_type=offline`, `prompt=consent`).
+3. Open it through the core `BrowserLauncher` port (`gtk::UriLauncher` in the app).
+4. Wait for the callback, at most 5 minutes (`SIGN_IN_TIMEOUT`), then close the listener. Exactly one callback request is processed: the first `GET /` carrying `code`, `state` or `error`. Idle pre-connects and other paths (`/favicon.ico`) are ignored or answered 404 and do not count. `state` must match; the browser shows a "Signed in" page.
+5. Exchange the code with the PKCE verifier. No refresh token in the response is an error.
+
+Providers: Google (scope `https://mail.google.com/`) and Microsoft (`common` endpoint; scopes `https://outlook.office.com/IMAP.AccessAsUser.All`, `https://outlook.office.com/SMTP.Send`, `offline_access`). Client ids are compiled in (`option_env!`) and overridden by `[oauth]` in `config.toml`; see [PROVIDERS.md](PROVIDERS.md). A built-in placeholder id makes sign-in fail with an error that points there.
+
+**`OAuth2Auth`.** Access tokens live in memory only; the refresh token lives in the keyring.
+
+- A cached token is used while `now < expires_at - 60 s` (`REFRESH_MARGIN_MS`; time from the core `Clock`).
+- One async mutex guards the cache, so concurrent `credentials()` calls during a refresh wait and share one token request.
+- A rotated refresh token in the response replaces the stored one.
+- `invalidate()` drops the cached access token; the next call refreshes.
+- `invalid_grant` (revoked or expired refresh token) becomes `PortError::Auth`, which the UI turns into "sign in again". 5xx and transport failures are `Transient`/`Offline`.
+
+**`HttpClient` port.** One method, `execute(request) -> response`; non-2xx is a response, not an error. `ReqwestHttp` uses rustls with the platform certificate verifier, follows no redirects, and has 10 s connect and 30 s total timeouts. Used for the token endpoint and autoconfig lookups.
+
+**Discovery** (`Discovery::discover(email)`), first hit wins:
+
+1. built-in table (`discovery::builtin`; no network),
+2. the domain's own autoconfig (`https://autoconfig.<domain>/mail/config-v1.1.xml?emailaddress=<addr>`, then `https://<domain>/.well-known/autoconfig/mail/config-v1.1.xml`),
+3. Mozilla ISPDB (`https://autoconfig.thunderbird.net/v1.1/<domain>`),
+4. hostname guesses (`imap.`, `mail.`, bare domain; SMTP 465 TLS then 587 STARTTLS), marked `DiscoverySource::Guess` and verified by connecting,
+5. manual entry (`AccountDraft::manual`).
+
+Only TLS and STARTTLS endpoints are accepted from autoconfig files; plaintext is dropped.
+
+**`AccountSetup`** is the API the app drives:
+
+```
+ e-mail --discover()--> Vec<AccountDraft>   (best first; UI may edit fields)
+                              |
+          +-------------------+--------------------+
+          | verify_password(candidates, pw)        | sign_in_oauth(draft, provider)
+          |   tries candidates in order            |   browser sign-in, tokens in memory
+          v                                        v
+        ServerProbe::check_imap + check_smtp (with the credentials)
+          | both ok                                | both ok
+          v                                        v
+   store password in keyring               store refresh token in keyring
+          +-------------------+--------------------+
+                              v
+        VerifiedAccount { account, username, auth: Arc<dyn AuthProvider> }
+```
+
+- Secrets are written only after both probes succeeded; on any error nothing is stored.
+- `verify_password` skips candidates that are unreachable (`Offline`/`Transient`) but stops at the first rejected password (`Auth`).
+- `ServerProbe` is a trait so this crate does not depend on `tailbox-sync`; the app implements it with the sync crate's IMAP and SMTP adapters.
+- At app start, `auth_provider(&Account, username)` rebuilds the `AuthProvider` of a saved account; `forget(id)` deletes both keyring items when an account is removed.
+- Known limitation: core `Account` has no username field. A login name that differs from the e-mail address must be kept by the app and passed to `auth_provider` (default: the address) until core grows one. OAuth accounts always log in as the address.
 
 ## MIME and rendering (tailbox-mime)
 

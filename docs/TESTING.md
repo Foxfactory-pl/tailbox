@@ -34,7 +34,7 @@ Nextest is configured in `.config/nextest.toml` (`slow-timeout = { period = "50m
 | `mime` | golden corpus (`tests/corpus/*.eml`) with `insta` snapshots for html to text; `proptest` build/parse round trip | no IO beyond `include_bytes!` |
 | `store` | in-memory `rusqlite` DB per test; migration tests; FTS ranking and diacritics tests | fresh in-memory DB takes about 1 ms |
 | `sync` | `FakeImap` / `FakeSmtp` implementing the ports; adapter tests against scripted byte transcripts over `tokio::io::duplex` | `#[tokio::test(start_paused = true)]`: backoffs, IDLE timeouts and the 5 s undo window run in virtual time |
-| `auth` | fake token endpoint (in-process `hyper` on an ephemeral port in a few tests only), fake `SecretStore`, fake clock | |
+| `auth` | `FakeHttp` scripted token and autoconfig responses, fake `SecretStore`, fake clock, `FakeServerProbe`; a few tests open real 127.0.0.1 sockets (loopback listener, minimal in-process token endpoint) | `start_paused` tokio time for the 5-minute sign-in timeout |
 | `tailbox` app | view-model and motion-model unit tests (no display); small GTK smoke test under `xvfb-run`, outside the fast suite and the coverage gate | |
 | Integration (`cargo xtask it`, arrives with M2) | real Dovecot + Postfix (GreenMail) in Docker | CI on PRs, not in `cargo test` |
 | Performance (`cargo xtask bench`, arrives with M1) | `criterion` benches: FTS on a synthetic 100k DB, html to text, header parse | CI tracks regressions |
@@ -62,6 +62,8 @@ Excluded explicitly, kept small, and reviewed:
 - `crates/tailbox/`: GTK glue (widgets, window, effect-runner wiring). View-models and motion models should live in testable modules, but the crate as a whole is excluded from the gate.
 - `xtask/src/main.rs`: the task runner entry point.
 
+Not excluded, but not unit-tested: `crates/tailbox-auth/src/secrets/keyring.rs`, the roughly 30-line `oo7` D-Bus glue, needs a session bus with a Secret Service. It is **not** in `COVERAGE_EXCLUDE`: the crate stays above 95 % with it counted. It is covered by the manual checks in [QA_CHECKLIST.md](QA_CHECKLIST.md).
+
 The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list needs a justification in the PR. If logic is hiding in an excluded file, move it into a library crate and test it.
 
 ## M1 specifics
@@ -69,3 +71,11 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 - `tailbox-mime`: corpus of synthetic `.eml` files in `crates/tailbox-mime/tests/corpus/` (a test fails below 30 files, and when a file is not listed). Snapshots are in `tests/snapshots/`; review changes with `cargo insta review`. Proptests use small case counts (16 to 32) to stay under 50 ms.
 - `tailbox-store`: unit tests use in-memory databases or temp dirs. The 100k-message search benchmark is `cargo xtask bench` (about a minute, not part of `ci`); results are recorded in `docs/perf/m1.md`.
 - Keep property tests cheap: set `ProptestConfig::with_cases(16..64)` and avoid materialising large collections.
+
+## M3 specifics
+
+- `tailbox-auth` tests use `FakeHttp` and `FakeServerProbe` (Cargo feature `test-fakes`, re-exported as `tailbox_auth::testing`) together with the core fakes (`FakeClock`, `FakeSecretStore`, `FakeBrowserLauncher`).
+- A handful of tests open real sockets on `127.0.0.1` only: the loopback listener tests and a minimal in-process token endpoint driven through `ReqwestHttp`. Each stays well under 50 ms; nothing leaves the machine.
+- The 5-minute sign-in timeout is tested with `#[tokio::test(start_paused = true)]`, so it takes no real time.
+- Autoconfig parsing is tested against XML fixtures in `crates/tailbox-auth/tests/fixtures/autoconfig/`; `insta` snapshots of the parsed results are in `crates/tailbox-auth/src/discovery/snapshots/` (review with `cargo insta review`).
+- The keyring store logic runs against an in-memory `KeyringBackend`; the real `oo7` glue and the browser flows against real providers are checked by hand with [QA_CHECKLIST.md](QA_CHECKLIST.md).
