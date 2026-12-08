@@ -496,7 +496,9 @@ impl Window {
     }
 
     /// Mirror the core toasts (`vm::toasts`): core decides when they expire (Tick), the window
-    /// shows them with no timeout of their own and reports closes as `DismissToast`.
+    /// shows them with no timeout of their own and reports closes as `DismissToast`. Core keeps
+    /// one action's toasts, so a new toast replaces the old one: the old is dismissed first and
+    /// the new one has high priority, so it shows at once instead of queueing in the overlay.
     fn render_toasts(&self, snap: &Snapshot) {
         let imp = self.imp();
         let shown_ids: Vec<ToastId> = imp.toasts.borrow().keys().copied().collect();
@@ -510,7 +512,11 @@ impl Window {
             }
         }
         for t in sync.show {
-            let toast = adw::Toast::builder().title(&t.title).timeout(0).build();
+            let toast = adw::Toast::builder()
+                .title(&t.title)
+                .timeout(0)
+                .priority(adw::ToastPriority::High)
+                .build();
             if let (Some(op), Some(label)) = (t.undo, t.button_label()) {
                 toast.set_button_label(Some(label));
                 let weak = self.downgrade();
