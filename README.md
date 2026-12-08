@@ -1,83 +1,139 @@
-# Tailbox
+<p align="center">
+  <img src="docs/readme/icon.png" width="112" alt="Tailbox icon">
+</p>
 
-A small, fast IMAP/SMTP email client for Ubuntu that looks good. Built with Rust, GTK4 and libadwaita.
+<h1 align="center">Tailbox</h1>
 
-Tailbox supports multiple accounts and ships with a deliberately minimal feature set. Optional features exist, but stay hidden until you switch them on in Preferences.
+<p align="center">
+  <b>A tiny, absurdly fast email client for Ubuntu.</b><br>
+  IMAP and SMTP, several accounts, plain text first, and animations that feel good.
+</p>
 
-> **Status: 0.1.0, feature-complete, not yet released.** All v1 milestones (M0–M7 in [docs/DESIGN.md](docs/DESIGN.md#7-milestones-and-implementation-steps)) are implemented and pass the automated checks. The manual acceptance run against real providers ([docs/QA_CHECKLIST.md](docs/QA_CHECKLIST.md)) is still to do, and the Flatpak has not been built yet. Expect rough edges.
+<p align="center">
+  <a href="https://github.com/Foxfactory-pl/tailbox/actions/workflows/ci.yml"><img src="https://github.com/Foxfactory-pl/tailbox/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/coverage-98%25-brightgreen" alt="Coverage 98%">
+  <img src="https://img.shields.io/badge/Rust-2024-orange?logo=rust" alt="Rust 2024">
+  <img src="https://img.shields.io/badge/GTK4-libadwaita-4a86cf?logo=gnome&logoColor=white" alt="GTK4 + libadwaita">
+  <img src="https://img.shields.io/badge/Ubuntu-24.04%20%7C%2026.04-E95420?logo=ubuntu&logoColor=white" alt="Ubuntu 24.04 and 26.04">
+  <img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="GPL-3.0-or-later">
+</p>
 
-## Why
+<p align="center">
+  <img src="docs/readme/hero.png" alt="Tailbox main window, light and dark">
+</p>
 
-- **Light.** Cold start to a populated list in about 120–160 ms (budget 300 ms). Idle memory is about 80 MB in text mode; trimming it towards the original 50 MB target is planned. Numbers: [docs/perf/](docs/perf/).
-- **Fast search.** Full-text search over all your mail, built by a resumable first-connect index: p95 of 14 ms on 100 000 messages.
-- **Plain text by default.** HTML mail is converted to text. A sanitized WebKitGTK view is an opt-in build feature and setting.
-- **Private.** TLS only, secrets in the GNOME Keyring (Secret Service), remote content blocked by default, no JavaScript.
-- **Tested.** Pure-reducer core, ports and in-memory fakes: about 950 unit tests run in under a second with ~98 % line coverage (gate: 90 %), plus integration tests against Dovecot and GreenMail in Docker.
+<table align="center">
+  <tr>
+    <td align="center"><b>~120 ms</b><br><sub>cold start to a full inbox</sub></td>
+    <td align="center"><b>14 ms</b><br><sub>search p95 over 100 000 mails</sub></td>
+    <td align="center"><b>945 tests</b><br><sub>in under a second</sub></td>
+    <td align="center"><b>98 %</b><br><sub>line coverage</sub></td>
+  </tr>
+</table>
+
+> Before the AI era, you might have called this over-engineered. But there's no such thing as over-prompted, so let's just say it's *thoroughly optimized*.
+
+> **Status: 0.1.0, feature-complete, not released yet.** Every v1 milestone ([DESIGN.md §7](docs/DESIGN.md#7-milestones-and-implementation-steps)) is built and passes the automated checks. The manual run against real providers ([QA checklist](docs/QA_CHECKLIST.md)) is still to do. Expect rough edges.
+
+## Why Tailbox
+
+- ⚡ **Blazingly fast.** Native Rust and GTK4 with no web runtime. It opens in roughly a tenth of a second and stays out of your way.
+- 🔍 **Instant search.** Every message is indexed locally (SQLite FTS5) on first connect. Results appear as you type, and diacritics are ignored, so `zolw` finds `żółw`.
+- 📨 **Plain text first.** HTML mail becomes readable text. If you really want it, a sanitized WebKit view is one switch away: no JavaScript, remote content blocked.
+- 🔒 **Private by default.** TLS only. Passwords and tokens live in the GNOME Keyring, and there is no telemetry.
+- 🧘 **Minimal on purpose.** Priority, stars, single-key shortcuts and friends exist, but stay hidden until you switch them on.
+- 🧪 **Tested like it matters.** A pure-reducer core with in-memory fakes and a 90 % coverage gate, plus integration tests against real Dovecot and GreenMail servers in Docker.
+
+## A quick tour
+
+### Undo anything
+
+Delete, archive, spam and read/unread are animated: rows slide, tint and close the gap. Each one comes with a 5-second undo toast, and nothing reaches the server until it's gone.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/undo-dark.png">
+  <img src="docs/readme/undo-light.png" width="760" alt="Undo toast after deleting a message">
+</picture>
+</p>
+
+### Search as you type
+
+Use `from:`, `to:`, `subject:`, `has:attachment`, `before:`/`after:` and `"exact phrases"` across all accounts. Results update 80 ms after your last key, with matches highlighted. Full syntax: [user guide](docs/USER_GUIDE.md#search).
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/search-dark.png">
+  <img src="docs/readme/search-light.png" width="760" alt="Search results with highlighted matches">
+</picture>
+</p>
+
+### Write, even offline
+
+Compose, reply, reply-all and forward, with attachments, CC/BCC on demand and draft autosave. Offline? Mail is queued and goes out when you're back, even after a restart.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/compose-dark.png">
+  <img src="docs/readme/compose-light.png" width="760" alt="Compose window replying to a message">
+</picture>
+</p>
+
+### Everything optional stays out of the way
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/prefs-dark.png">
+  <img src="docs/readme/prefs-light.png" width="760" alt="Preferences dialog">
+</picture>
+</p>
+
+| Optional feature (off by default) | State in 0.1 |
+|---|---|
+| Single-key shortcuts (`j k e # ! u /`), star / flag, message priority | available |
+| Rich HTML view (sanitized WebKit), load remote images | in builds with the `webkit` feature |
+| Conversation threading, read receipts, HTML compose, signatures | planned |
+
+Desktop notifications and the folder tree are on by default.
+
+### Set up in seconds
+
+Type your address and Tailbox finds the servers: its built-in provider table first, then the domain's autoconfig, then Thunderbird's ISPDB. Sign in with a password or app password, or with OAuth2 for Google and Microsoft.
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/setup-email-dark.png">
+  <img src="docs/readme/setup-email-light.png" width="760" alt="Add account dialog">
+</picture>
+</p>
 
 ## Features
 
-Always on:
-
-- Multiple accounts, a unified inbox, per-account folder trees
-- Reader pane; compose, reply, reply-all, forward (plain text, attachments, CC/BCC on demand, draft autosave)
-- Delete, archive, mark as spam, mark read/unread: animated, with a 5-second undo toast
-- Search as you type, with `from:`, `to:`, `subject:`, `has:attachment`, `before:`/`after:` and `"exact phrases"` ([syntax](docs/USER_GUIDE.md#search))
-- Offline: actions and outgoing mail are queued and sent on reconnect, and survive a restart
-- Account autodiscovery: built-in provider table, then Thunderbird autoconfig, then manual entry
-- Password / app-password and OAuth2 (Google, Microsoft) sign-in
-- New-mail desktop notifications through IMAP IDLE (grouped; click to open)
-
-Optional, off by default (Preferences, `Ctrl+,`):
-
-| Feature | State |
-|---|---|
-| Single-key shortcuts (`j k e # ! u /`) | available |
-| Star / flag | available |
-| Message priority | available |
-| Rich HTML view (sanitized WebKit) | available in builds with the `webkit` feature |
-| Load remote images | available with the rich HTML view |
-| Conversation threading, read receipts, HTML compose, signatures | planned (shown as *Not available yet*) |
-
-Desktop notifications and the folder tree are on by default and can be switched off.
-
-## Screenshots
-
-Taken from the demo backend (`tailbox --demo`), which shows three fake accounts.
-
-| Light | Dark |
-|---|---|
-| ![Main window, light](docs/screenshots/main-light.png) | ![Main window, dark](docs/screenshots/main-dark.png) |
-| ![Search, light](docs/screenshots/search-light.png) | ![Search, dark](docs/screenshots/search-dark.png) |
-| ![Compose, light](docs/screenshots/compose-light.png) | ![Compose, dark](docs/screenshots/compose-dark.png) |
-| ![Undo toast, light](docs/screenshots/undo-light.png) | ![Undo toast, dark](docs/screenshots/undo-dark.png) |
-| ![Preferences, light](docs/screenshots/prefs-light.png) | ![Preferences, dark](docs/screenshots/prefs-dark.png) |
-| ![Add account, light](docs/screenshots/setup-email-light.png) | ![Add account, dark](docs/screenshots/setup-email-dark.png) |
-
-Regenerate them with `tailbox --demo --color-scheme light --screenshots docs/screenshots` (and `dark`) in a local terminal.
+- Multiple accounts, a unified inbox and per-account folder trees
+- IMAP with CONDSTORE/QRESYNC for fast incremental sync; IDLE pushes new mail within seconds
+- Desktop notifications: grouped, quiet while you're looking at that folder, and a click opens the message
+- Offline actions and outgoing mail are queued and survive a restart
+- Touchpad swipe on a row to delete or archive
+- Light and dark, following your system; animations turn off when the system's do
 
 ## Install
 
-No public release yet. Until then, build the package yourself (see [docs/PACKAGING.md](docs/PACKAGING.md)) or grab the `tailbox-deb` artifact from a CI run on GitHub Actions.
-
-**Ubuntu 24.04 LTS and newer (.deb).** In a local terminal, in the folder with the file:
+There's no public release yet. Grab the `tailbox-deb` artifact from a [CI run](https://github.com/Foxfactory-pl/tailbox/actions/workflows/ci.yml), or build the package yourself (below). Then, in a local terminal in the folder with the file:
 
 ```bash
 sudo apt install ./tailbox_0.1.0-1_amd64.deb
 ```
 
-Start **Tailbox** from the application menu or run `tailbox`. Try it without an account with `tailbox --demo`. Remove it with `sudo apt remove tailbox`; settings in `~/.config/tailbox` and mail data in `~/.local/share/tailbox` stay.
-
-The package is built on Ubuntu 24.04 so the same file installs on 24.04 and 26.04 (both install-tested in clean containers). To build it, from the repository root in a local terminal (needs Docker):
+Start **Tailbox** from the app grid, or try it with fake accounts first:
 
 ```bash
-packaging/docker/build-deb.sh
+tailbox --demo
 ```
 
-The result is `target/debian-ubuntu24.04/tailbox_0.1.0-1_amd64.deb`.
+The `.deb` is built on Ubuntu 24.04 and install-tested on clean 24.04 and 26.04. A Flatpak manifest for other distributions is in [packaging/flatpak/](packaging/flatpak/), but it hasn't been built yet; see [PACKAGING.md](docs/PACKAGING.md).
 
-**Flatpak (other distributions).** A manifest is in [packaging/flatpak/](packaging/flatpak/); it has not been built or submitted to Flathub yet. Steps and open items: [docs/PACKAGING.md](docs/PACKAGING.md#flatpak).
-
-## Build from source
+<details>
+<summary><b>Build from source</b></summary>
 
 On Ubuntu 24.04 or newer, from the repository root in a local terminal:
 
@@ -89,35 +145,52 @@ cargo run -p tailbox -- --demo    # fake accounts, no network
 
 For the optional rich HTML view, also `sudo apt install libwebkitgtk-6.0-dev` and add `--features webkit`.
 
-The `tailbox` GTK app crate is **not** a default workspace member. Plain `cargo build`, `cargo test` and `cargo clippy` therefore work on machines without the GTK4 / libadwaita development packages; add `-p tailbox` to include the app.
+To build the `.deb` (needs Docker), run this; the result lands in `target/debian-ubuntu24.04/`:
 
-## Development
+```bash
+packaging/docker/build-deb.sh
+```
+
+The `tailbox` GTK app crate is **not** a default workspace member. Plain `cargo build`, `cargo test` and `cargo clippy` therefore work without the GTK development packages; add `-p tailbox` to include the app.
+
+</details>
+
+<details>
+<summary><b>Development</b></summary>
 
 Run from the repository root in a local terminal:
 
 ```bash
 cargo xtask ci              # fmt, clippy, typos, dependency rule, tests + 90 % coverage gate, cargo-deny, docs
-cargo xtask test            # fast unit tests via cargo-nextest
+cargo xtask test            # unit tests via cargo-nextest (under a second)
 cargo xtask coverage        # line-coverage gate (90 %)
 cargo xtask it              # integration tests against Dovecot and GreenMail (needs Docker)
 cargo xtask smoke           # GTK smoke tests (needs a display or xvfb-run)
 cargo xtask bench           # search benchmark (100 000 messages)
 cargo xtask bench-startup   # startup time and memory
-cargo xtask package-check   # validate desktop file and AppStream metadata
+cargo xtask package-check   # validate the desktop file and AppStream metadata
 cargo xtask package         # build the .deb with cargo-deb
 ```
 
-Required tools: a stable Rust toolchain (1.85+), `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny`, `typos`; Docker for `it` and the package build; `cargo-deb`, `appstream` and `desktop-file-utils` for packaging.
+Required tools: a stable Rust toolchain (1.85+), `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny` and `typos`. You also need Docker for `it` and the package build, and `cargo-deb`, `appstream` and `desktop-file-utils` for packaging.
+
+To refresh the screenshots, run this for `light` and `dark`, then rebuild the README images. Clearing GTK's portal and settings gives stock Adwaita, whatever your desktop theme:
+
+```bash
+GDK_DEBUG=no-portals GSETTINGS_BACKEND=memory XDG_CONFIG_HOME=$(mktemp -d) tailbox --demo --color-scheme light --screenshots docs/screenshots
+```
+
+```bash
+python3 docs/readme/render.py
+```
+
+Performance numbers live in [docs/perf/](docs/perf/). Memory is about 80 MB idle today; trimming it is on the list.
+
+</details>
 
 ## Documentation
 
-- [Design plan](docs/DESIGN.md) and [architecture decision records](docs/adr/README.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Testing](docs/TESTING.md) and [manual QA checklist](docs/QA_CHECKLIST.md)
-- [User guide](docs/USER_GUIDE.md) and [provider notes](docs/PROVIDERS.md)
-- [Packaging](docs/PACKAGING.md)
-- [Performance measurements](docs/perf/)
-- [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), [Security policy](SECURITY.md)
+[Design plan](docs/DESIGN.md) · [ADRs](docs/adr/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Testing](docs/TESTING.md) · [QA checklist](docs/QA_CHECKLIST.md) · [User guide](docs/USER_GUIDE.md) · [Providers](docs/PROVIDERS.md) · [Packaging](docs/PACKAGING.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Security](SECURITY.md)
 
 ## License
 
