@@ -1,10 +1,22 @@
 # Tailbox User Guide
 
-> Skeleton: **to be completed as features land.** Facts below come from the design plan and may change before release.
-
 ## Getting started
 
-Tailbox targets Ubuntu 24.04 LTS and newer. Install instructions will be added with the `.deb` and Flatpak packages (M7).
+Tailbox runs on Ubuntu 24.04 LTS and newer. Install the `.deb` (see [Installing](#installing)), start **Tailbox** from the application menu, and press **+** to add your first account.
+
+## Installing
+
+There is no public release yet: build the package with `packaging/docker/build-deb.sh` from the repository root (see [PACKAGING.md](PACKAGING.md)), or download the `tailbox-deb` artifact of a GitHub Actions CI run.
+
+**Ubuntu 24.04 and newer (.deb).** In a local terminal, in the folder with the file:
+
+```bash
+sudo apt install ./tailbox_0.1.0-1_amd64.deb
+```
+
+`apt` installs the dependencies (GTK 4, libadwaita) and the keyring support. Start **Tailbox** from the application menu or run `tailbox`. Remove it with `sudo apt remove tailbox`; your mail settings in `~/.config/tailbox` and data in `~/.local/share/tailbox` stay.
+
+**Flatpak** (other distributions). See [PACKAGING.md](PACKAGING.md): the manifest is in the repository; a Flathub submission has not been made yet.
 
 ## Trying it without an account
 
@@ -81,7 +93,7 @@ When you delete or move the message you are reading, the next one opens.
 
 `Delete` and `Ctrl+Z` do nothing while you type in a text field (there they edit the text), and the window shortcuts are off while a dialog is open.
 
-**Single-key shortcuts** (off by default; turn on *Single-key shortcuts* in the optional features): `e` archive, `#` delete, `!` spam, `u` mark unread, `j` / `k` next / previous message, `/` search. They never fire while a text field has the keyboard.
+**Single-key shortcuts** (off by default; turn on *Single-key shortcuts* in Preferences → Advanced): `e` archive, `#` delete, `!` spam, `u` mark unread, `j` / `k` next / previous message, `/` search. They never fire while a text field has the keyboard.
 
 `Ctrl+F` always opens the search box (it works while you type, and without single-key shortcuts).
 
@@ -101,21 +113,6 @@ When you delete or move the message you are reading, the next one opens.
 ## Search
 
 Search covers all indexed mail. The first time an account connects, Tailbox downloads the text of every message (not attachments) to build the index; a progress line shows in the sidebar and the app stays usable. Matching ignores diacritics (searching `zolw` finds `żółw`).
-
-| Syntax | Meaning |
-|---|---|
-| `word word` | messages containing all the words |
-| `from:name` | sender |
-| `to:name` | recipient |
-| `subject:word` | subject |
-| `has:attachment` | has an attachment |
-| `before:DATE` / `after:DATE` | date range |
-
-Trash and Spam are searched only if enabled in Settings.
-
-![Search, light](screenshots/search-light.png)
-
-### Searching (M6)
 
 Press `Ctrl+F` (or `/` with single-key shortcuts on), or the magnifier in the message list header, and start typing. Results follow your typing: Tailbox waits 80 ms after the last key before it searches. The list switches to *Search* with the number of results, best match first, matches marked in the subject and preview, and a coloured stripe per account when you have several. Open, reply to, archive or delete a result as in any folder. `Esc`, the magnifier, or choosing a folder in the sidebar leaves search and clears the box.
 
@@ -138,46 +135,18 @@ Combine them freely; everything must match: `from:anna subject:"q3 report" has:a
 
 While the first index of an account is still running, older messages may be missing from the results; the line at the bottom of the sidebar shows the progress (*Indexing 12 400 / 48 000*).
 
+![Search, light](screenshots/search-light.png)
+
 ## Notifications
 
-New mail in an Inbox raises a desktop notification (on by default; *Desktop notifications* in the optional features). Tailbox keeps a second connection in IMAP IDLE on each Inbox, so a message shows up within seconds. A server without IDLE is polled every few minutes instead; if the connection drops, Tailbox reconnects with a growing, randomised delay.
+New mail in an Inbox raises a desktop notification (on by default; *Desktop notifications* in Preferences → Advanced). Tailbox keeps a second connection in IMAP IDLE on each Inbox, so a message shows up within seconds. A server without IDLE is polled every few minutes instead; if the connection drops, Tailbox reconnects with a growing, randomised delay.
 
 - One new message: the sender is the title and the subject the text. Several at once are grouped into one notification ("3 new messages", with the first senders).
 - No notification while Tailbox is the focused window and already shows the Unified Inbox or the Inbox the message arrived in. Another folder, another account or a window in the background still notifies.
 - Clicking a notification brings Tailbox forward and opens the message (for a group: the Unified Inbox).
 - Already-read messages, and mail found during the first back-fill, never notify.
 
-## Optional features
-
-Each is a switch in Settings, hidden or off until enabled.
-
-| Feature | Default | Notes |
-|---|---|---|
-| Desktop notifications (IMAP IDLE) | on | per-account overrides optional |
-| Full folder tree | on | |
-| Conversation threading | off | |
-| Single-key shortcuts (`j/k e # ! / u`) | off | |
-| Star / flag | off | |
-| Priority header | off | |
-| Read-receipt requests | off | |
-| HTML compose | off | |
-| Auto-load remote images | off | blocked by default; per-sender allow-list |
-| WebKit HTML view | off | sanitized, no JavaScript; about 100 MB extra RAM when first opened |
-| Signatures | off | |
-| CC/BCC fields | hidden | revealed per message |
-
-## Troubleshooting
-
-| Symptom | Cause and fix |
-|---|---|
-| "No OAuth client id is configured" | This build has no built-in Google or Microsoft client id. Register your own and put it in `config.toml` (see [PROVIDERS.md](PROVIDERS.md)), or use an app password. |
-| "The sign-in expired or was revoked; sign in again" (`invalid_grant`) | The refresh token no longer works: you revoked access, changed the password, or Google's testing mode expired it (7 days). Remove the account's sign-in and sign in again from the account settings. |
-| Microsoft 365 work account fails after sign-in | Your tenant may block third-party IMAP or require administrator consent. Ask the administrator to enable IMAP and SMTP AUTH for your mailbox and to approve the app; see [PROVIDERS.md](PROVIDERS.md). |
-| "Sign-in timed out after 300 s" | The browser redirect never arrived (tab closed, wrong browser profile, firewall blocking 127.0.0.1). Start the sign-in again. |
-| "keyring: ..." error, or no password prompt | The keyring is locked or no Secret Service is running. Unlock "Login" in Seahorse (or log out and in again) and retry. |
-| Password rejected but correct | Provider needs an app password or IMAP enabled (Gmail, Yahoo, iCloud, Polish providers). See the sections above. |
-
-## Preferences (M7)
+## Preferences
 
 Open **Preferences** from the main menu (☰) or with `Ctrl+,`. Changes apply at once and are saved to `config.toml`; there is no Save button.
 
@@ -196,14 +165,33 @@ The message cache size and the notification switch's effect on the background co
 
 Mail is shown as plain text by default. Packages built with the `webkit` feature add **Reading → Rich HTML view**. When it is on and a message has an HTML part, that part is cleaned first (scripts, styles, forms and trackers are removed) and shown in a sandboxed WebKit view: JavaScript is off, nothing is stored on disk, links open in your default browser, and remote images are blocked unless you also turn on **Load remote images**. The view exists only while such a message is open, so it costs no memory otherwise (about 100 MB while open).
 
-## Installing (M7)
+## Optional features
 
-**Ubuntu 24.04 and newer (.deb).** In a local terminal, in the folder with the file:
+All optional features are switches in **Preferences** (see above). Only desktop notifications and the folder tree start on.
 
-```bash
-sudo apt install ./tailbox_0.1.0-1_amd64.deb
-```
+| Feature | Default | State in 0.1 |
+|---|---|---|
+| Desktop notifications (IMAP IDLE) | on | available |
+| Full folder tree | on | available |
+| Single-key shortcuts (`j k e # ! u /`) | off | available |
+| Star / flag | off | available |
+| Message priority | off | available |
+| Rich HTML view (sanitized WebKit) | off | builds with the `webkit` feature only; about 100 MB extra RAM while an HTML message is open |
+| Load remote images | off | needs the rich HTML view |
+| Conversation threading | off | planned |
+| Read-receipt requests | off | planned |
+| HTML compose | off | planned |
+| Signatures | off | planned |
 
-`apt` installs the dependencies (GTK 4, libadwaita) and the keyring support. Start **Tailbox** from the application menu or run `tailbox`. Remove it with `sudo apt remove tailbox`; your mail settings in `~/.config/tailbox` and data in `~/.local/share/tailbox` stay.
+CC and BCC fields are hidden until you reveal them in the compose window.
 
-**Flatpak** (other distributions). See [PACKAGING.md](PACKAGING.md): the manifest is in the repository; a Flathub submission has not been made yet.
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| "No OAuth client id is configured" | This build has no built-in Google or Microsoft client id. Register your own and put it in `config.toml` (see [PROVIDERS.md](PROVIDERS.md)), or use an app password. |
+| "The sign-in expired or was revoked; sign in again" (`invalid_grant`) | The refresh token no longer works: you revoked access, changed the password, or Google's testing mode expired it (7 days). Remove the account's sign-in and sign in again from the account settings. |
+| Microsoft 365 work account fails after sign-in | Your tenant may block third-party IMAP or require administrator consent. Ask the administrator to enable IMAP and SMTP AUTH for your mailbox and to approve the app; see [PROVIDERS.md](PROVIDERS.md). |
+| "Sign-in timed out after 300 s" | The browser redirect never arrived (tab closed, wrong browser profile, firewall blocking 127.0.0.1). Start the sign-in again. |
+| "keyring: ..." error, or no password prompt | The keyring is locked or no Secret Service is running. Unlock "Login" in Seahorse (or log out and in again) and retry. |
+| Password rejected but correct | Provider needs an app password or IMAP enabled (Gmail, Yahoo, iCloud, Polish providers). See the sections above. |
