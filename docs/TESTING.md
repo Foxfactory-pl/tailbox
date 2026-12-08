@@ -122,3 +122,19 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 - `ui/widgets/prefs.rs` and `html_view.rs` are GTK glue and excluded like the other widgets; they are exercised by `--screenshots` (`prefs-light.png`, `prefs-dark.png`).
 - The `webkit` feature is not in the default build or tests. CI additionally runs `cargo clippy -p tailbox --all-targets --features webkit -- -D warnings`; locally that needs `sudo apt install libwebkitgtk-6.0-dev`.
 - Packaging checks: `cargo xtask package-check` (metainfo vs workspace version, `appstreamcli validate --no-net`, `desktop-file-validate`; needs `sudo apt install appstream desktop-file-utils`). The install tests on clean Ubuntu images are manual Docker runs, see [PACKAGING.md](PACKAGING.md).
+
+## M6 additions
+
+- `vm::search` tests drive the `Debouncer` with plain timestamps (no timers) and build snapshots
+  with the real reducer: ranking order, highlighting (escaping, case, Polish letters, overlaps),
+  empty/failed pages, arrow-key navigation over results.
+- `vm::notify` tests cover the whole decision table: single, grouped, abbreviated senders, focused
+  vs. unfocused window, other folder/account, text sanitising, and the `OpenTarget` round trip with
+  malformed input.
+- The demo backend's search (`DemoBackend`) is tested against the same parser output as the real
+  index (filters, dates, case), because `--demo` and the screenshots rely on it.
+- Integration: `runtime::idle_delivers_a_new_mail_event_within_five_seconds` (`cargo xtask it`)
+  appends a message to the Dovecot INBOX and requires a `HeadersSynced { new_mail: true }` within
+  5 s; the poll interval is minutes, so only IDLE can satisfy it.
+- `ui/search/` is GTK glue and, like `ui/widgets/`, is excluded from the coverage gate; its logic
+  lives in `vm::search`. `cargo xtask smoke` / `--screenshots` captures `search-{light,dark}.png`.

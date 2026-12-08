@@ -208,7 +208,7 @@ impl BrowserLauncher for GioBrowser {
     }
 }
 
-/// `Effect::Notify` becomes a desktop notification, `Effect::ShowError` a toast.
+/// `Effect::Notify` and `Effect::NewMail` become desktop notifications, `Effect::ShowError` a toast.
 async fn show_ui_effects(
     app: adw::Application,
     win: glib::WeakRef<Window>,
@@ -220,6 +220,18 @@ async fn show_ui_effects(
                 let n = gio::Notification::new("Tailbox");
                 n.set_body(Some(&text));
                 app.send_notification(Some("new-mail"), &n);
+            }
+            Effect::NewMail(mail) => {
+                let Some(w) = win.upgrade() else { continue };
+                if let Some(plan) = crate::vm::notify::plan(&mail, &w.focus_state()) {
+                    let n = gio::Notification::new(&plan.title);
+                    n.set_body(Some(&plan.body));
+                    n.set_default_action_and_target_value(
+                        "app.open-message",
+                        Some(&plan.target.encode().to_variant()),
+                    );
+                    app.send_notification(Some(&plan.id), &n);
+                }
             }
             Effect::ShowError(text) => {
                 if let Some(w) = win.upgrade() {
@@ -284,6 +296,21 @@ fn install_actions(app: &adw::Application, win: &Window, ctx: &Ctx) {
         move |_, _| app.quit()
     });
     app.add_action(&quit);
+
+    // Clicking a new-mail notification opens its message (see `vm::notify`).
+    let open_message = gio::SimpleAction::new("open-message", Some(glib::VariantTy::STRING));
+    open_message.connect_activate({
+        let weak = win.downgrade();
+        move |_, param| {
+            let target = param
+                .and_then(glib::Variant::str)
+                .and_then(crate::vm::notify::OpenTarget::decode);
+            if let (Some(w), Some(target)) = (weak.upgrade(), target) {
+                w.open_target(&target);
+            }
+        }
+    });
+    app.add_action(&open_message);
 
     let about = gio::SimpleAction::new("about", None);
     about.connect_activate({

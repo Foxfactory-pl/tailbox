@@ -44,6 +44,13 @@ pub(super) async fn take(app: adw::Application, win: Window, ctx: Ctx, dir: Path
     settle(500).await;
     report(capture(&win, &dir.join(format!("main-{scheme}.png"))));
 
+    // Search as you type: the debounce (80 ms) fires, the demo index answers.
+    win.search_for("from:maya hike");
+    settle(600).await;
+    report(capture(&win, &dir.join(format!("search-{scheme}.png"))));
+    win.close_search();
+    settle(400).await;
+
     // Delete the open message: mid-slide with its undo toast, then undo while it springs back.
     gtk::prelude::WidgetExt::activate_action(&win, "win.delete", None).ok();
     settle(90).await;

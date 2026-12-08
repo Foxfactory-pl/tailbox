@@ -101,6 +101,9 @@ pub fn intent(press: KeyPress, ctx: KeyContext) -> Option<Intent> {
         if let Some(cmd) = ComposeCommand::from_shortcut(true, press.shift, c) {
             return Some(Intent::Compose(cmd));
         }
+        if c.eq_ignore_ascii_case(&'f') && !press.shift {
+            return Some(Intent::Search);
+        }
         let undo = c.eq_ignore_ascii_case(&'z') && !press.shift && !ctx.text_focus;
         return undo.then_some(Intent::Undo);
     }
@@ -192,6 +195,17 @@ mod tests {
         assert_eq!(intent(ch('j'), ON), Some(Intent::Select(1)));
         assert_eq!(intent(ch('k'), ON), Some(Intent::Select(-1)));
         assert_eq!(intent(ch('/'), ON), Some(Intent::Search));
+        // Ctrl+F always searches, even while typing and with single keys off
+        let ctrl_f = KeyPress {
+            ctrl: true,
+            ..ch('f')
+        };
+        assert_eq!(intent(ctrl_f, OFF), Some(Intent::Search));
+        let shifted = KeyPress {
+            shift: true,
+            ..ctrl_f
+        };
+        assert_eq!(intent(shifted, OFF), None);
         assert_eq!(intent(ch('x'), ON), None);
         assert_eq!(intent(KeyPress::plain(Key::Other), ON), None);
         // `#` and `!` are typed with Shift on most layouts.

@@ -337,7 +337,48 @@ struct Data {
     folders: BTreeMap<AccountId, Vec<Mailbox>>,
 }
 
+/// True when `text` contains the term (case-insensitive substring; the real index matches
+/// word prefixes, which is close enough for demo data).
+fn has_term(text: &str, term: &tailbox_core::Term) -> bool {
+    let (tailbox_core::Term::Word(t) | tailbox_core::Term::Phrase(t)) = term;
+    text.to_lowercase().contains(&t.to_lowercase())
+}
+
 impl Data {
+    /// Messages matching `q`, newest first; Trash and Junk stay out like in the real index.
+    fn search(&self, q: &tailbox_core::SearchQuery) -> Vec<MessageSummary> {
+        let mut hits: Vec<MessageSummary> = self
+            .rows
+            .iter()
+            .filter(|((_, path), _)| path != "Trash" && path != "Junk")
+            .flat_map(|(_, rows)| rows)
+            .filter(|m| {
+                let people = |list: &[tailbox_core::Address]| {
+                    list.iter()
+                        .map(|a| format!("{} {}", a.name.as_deref().unwrap_or_default(), a.email))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                };
+                let from = m.from.as_ref().map_or_else(String::new, |a| {
+                    format!("{} {}", a.name.as_deref().unwrap_or_default(), a.email)
+                });
+                let to = people(&m.to);
+                let body = self.bodies.get(&m.id).map_or("", |b| b.text.as_str());
+                let all = format!("{from} {to} {} {body} {}", m.subject, m.preview);
+                q.terms.iter().all(|t| has_term(&all, t))
+                    && q.from.iter().all(|t| has_term(&from, t))
+                    && q.to.iter().all(|t| has_term(&to, t))
+                    && q.subject.iter().all(|t| has_term(&m.subject, t))
+                    && (!q.has_attachment || m.has_attachments)
+                    && q.after.is_none_or(|a| m.date >= a)
+                    && q.before.is_none_or(|b| m.date < b)
+            })
+            .cloned()
+            .collect();
+        hits.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| a.id.cmp(&b.id)));
+        hits
+    }
+
     fn add_account(&mut self, account: Account, inbox: &[Tmpl], extra: &[&str], now: Timestamp) {
         let id = account.id.clone();
         let mut folders = vec![
@@ -593,8 +634,19 @@ impl Backend for DemoBackend {
                 i.emit(Action::OpSucceeded(id));
             }
             Effect::Send { id, .. } => i.emit(Action::SendFinished(id)),
-            Effect::RunSearch { text, .. } => i.emit(Action::SearchResults { text, ids: vec![] }),
+            Effect::RunSearch { query, text } => {
+                let hits = i.data().search(&query);
+                i.emit(Action::SearchResults {
+                    text: text.clone(),
+                    ids: hits.iter().map(|m| m.id.clone()).collect(),
+                });
+                i.emit(Action::SearchSummaries {
+                    text,
+                    messages: hits,
+                });
+            }
             Effect::Notify(_)
+            | Effect::NewMail(_)
             | Effect::PersistSettings(_)
             | Effect::ShowError(_)
             | Effect::SaveDraft { .. } => {}
@@ -898,6 +950,43 @@ mod tests {
             draft: Box::default(),
         });
         assert!(drain(&b).is_empty());
+    }
+
+    fn search_ids(b: &DemoBackend, text: &str) -> Vec<MessageId> {
+        drain(b);
+        b.send(Effect::RunSearch {
+            query: tailbox_core::parse_query(text),
+            text: text.into(),
+        });
+        let ev = drain(b);
+        let Some(BackendEvent::Action(Action::SearchResults { ids, .. })) = ev.first() else {
+            panic!("results first");
+        };
+        assert!(matches!(
+            ev.get(1),
+            Some(BackendEvent::Action(Action::SearchSummaries { messages, .. }))
+                if messages.len() == ids.len()
+        ));
+        ids.clone()
+    }
+
+    #[test]
+    fn demo_search_filters_like_the_real_index() {
+        let b = demo(2);
+        assert!(!search_ids(&b, "hike").is_empty());
+        assert_eq!(search_ids(&b, "HIKE"), search_ids(&b, "hike"));
+        assert!(!search_ids(&b, "from:maya hike").is_empty());
+        assert!(!search_ids(&b, "subject:saturday").is_empty());
+        assert!(search_ids(&b, "to:nobody@nowhere").is_empty());
+        assert!(search_ids(&b, "hike from:kuba").is_empty());
+        assert!(search_ids(&b, "xyzzy-no-such-word").is_empty());
+        let with = search_ids(&b, "has:attachment");
+        assert!(!with.is_empty());
+        assert!(with.len() < search_ids(&b, "a").len());
+        // dates: the demo mail is recent
+        assert!(search_ids(&b, "before:2000-01-01").is_empty());
+        assert!(!search_ids(&b, "after:2000-01-01 hike").is_empty());
+        assert!(search_ids(&b, "after:2999-01-01 hike").is_empty());
     }
 
     fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {

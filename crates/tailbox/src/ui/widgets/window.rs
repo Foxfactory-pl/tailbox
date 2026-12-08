@@ -48,6 +48,13 @@ mod imp {
         #[template_child]
         pub list_title: TemplateChild<adw::WindowTitle>,
         #[template_child]
+        pub search_bar: TemplateChild<gtk::SearchBar>,
+        #[template_child]
+        pub search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub search_button: TemplateChild<gtk::ToggleButton>,
+        pub search: OnceCell<std::rc::Rc<crate::ui::search::SearchController>>,
+        #[template_child]
         pub list_spinner: TemplateChild<gtk::Spinner>,
         #[template_child]
         pub list_stack: TemplateChild<gtk::Stack>,
@@ -135,6 +142,12 @@ impl Window {
         let win: Self = glib::Object::builder().property("application", app).build();
         let imp = win.imp();
         let _ = imp.ctx.set(ctx.clone());
+        let _ = imp.search.set(crate::ui::search::SearchController::install(
+            &imp.search_bar,
+            &imp.search_entry,
+            &imp.search_button,
+            ctx.clone(),
+        ));
         win.setup_list();
         win.setup_sidebar();
         win.setup_actions();
@@ -228,7 +241,9 @@ impl Window {
                 // A row that is animating out is no longer in the list.
                 .filter(|id| {
                     win.ctx().dispatcher.with_snapshot(|s| {
-                        s.app.current_list().and_then(|l| l.position(id)).is_some()
+                        crate::vm::search::visible_items(s)
+                            .iter()
+                            .any(|m| &m.id == id)
                     })
                 });
             let Some(id) = id else { return };
@@ -272,6 +287,9 @@ impl Window {
                     .ok()
                     .and_then(|i| win.imp().sidebar_views.borrow().get(i).cloned().flatten());
                 if let Some(view) = view {
+                    if let Some(search) = win.imp().search.get() {
+                        search.close();
+                    }
                     win.dispatch(Action::SelectView(view));
                     win.imp().outer_split.set_show_content(true);
                 }
@@ -319,6 +337,47 @@ impl Window {
             self.imp()
                 .message_list
                 .scroll_to(pos, gtk::ListScrollFlags::NONE, None);
+        }
+    }
+
+    /// Bring the window forward and open what a notification points at.
+    pub fn open_target(&self, target: &crate::vm::notify::OpenTarget) {
+        use crate::vm::notify::OpenTarget;
+        if let Some(search) = self.imp().search.get() {
+            search.close();
+        }
+        self.present();
+        self.dispatch(Action::SelectView(target.view()));
+        if let OpenTarget::Message(id) = target {
+            self.dispatch(Action::SelectMessage(Some(id.clone())));
+            self.imp().inner_split.set_show_content(true);
+        }
+        self.imp().outer_split.set_show_content(true);
+    }
+
+    /// Open the search box with `text` in it (used by the screenshot run).
+    pub fn search_for(&self, text: &str) {
+        if let Some(search) = self.imp().search.get() {
+            search.open();
+        }
+        self.imp().search_entry.set_text(text);
+    }
+
+    /// Close the search box.
+    pub fn close_search(&self) {
+        if let Some(search) = self.imp().search.get() {
+            search.close();
+        }
+    }
+
+    /// True while this is the active window and what it shows (for notification decisions).
+    pub fn focus_state(&self) -> crate::vm::notify::WindowFocus {
+        crate::vm::notify::WindowFocus {
+            active: gtk::prelude::GtkWindowExt::is_active(self),
+            view: self
+                .ctx()
+                .dispatcher
+                .with_snapshot(|s| s.app.selection.view.clone()),
         }
     }
 
@@ -374,10 +433,13 @@ impl Window {
     fn render_list(&self, snap: &Snapshot, vm: &ListVm) {
         let imp = self.imp();
         let now = self.ctx().clock.now();
-        let splice = imp
-            .motion
-            .borrow_mut()
-            .update(&snap.app.selection.view, &vm.rows, now);
+        let splice = if crate::vm::search::search_active(snap) {
+            imp.motion.borrow_mut().show_static(&vm.rows)
+        } else {
+            imp.motion
+                .borrow_mut()
+                .update(&snap.app.selection.view, &vm.rows, now)
+        };
         self.apply_splice(&splice);
         self.apply_visuals(now);
         self.ensure_motion();

@@ -130,6 +130,8 @@ pub struct Search {
     pub query: SearchQuery,
     /// Hits, best first.
     pub results: Vec<MessageId>,
+    /// Display data of the hits (arrives just after `results`; may lag behind or miss ids).
+    pub summaries: Vec<MessageSummary>,
     /// Progress.
     pub state: SearchState,
 }

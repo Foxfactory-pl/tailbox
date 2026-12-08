@@ -137,10 +137,10 @@ pub fn role_of(snap: &Snapshot, id: &MessageId) -> Option<MailboxRole> {
 /// Rows of the current list for `targets` (unknown and duplicate ids dropped, list order).
 fn rows<'a>(snap: &'a Snapshot, targets: &[MessageId]) -> Vec<&'a MessageSummary> {
     let wanted: HashSet<&MessageId> = targets.iter().collect();
-    snap.app
-        .current_list()
-        .map(|l| l.items.iter().filter(|m| wanted.contains(&m.id)).collect())
-        .unwrap_or_default()
+    super::search::visible_items(snap)
+        .into_iter()
+        .filter(|m| wanted.contains(&m.id))
+        .collect()
 }
 
 /// The actions that apply to `targets`, in menu order. Archive is hidden in Archive, Spam in
@@ -277,9 +277,9 @@ pub fn next_after_removal(snap: &Snapshot, targets: &[MessageId]) -> Option<Mess
     if !targets.contains(open) {
         return None;
     }
-    let items = &snap.app.current_list()?.items;
+    let items = super::search::visible_items(snap);
     let pos = items.iter().position(|m| &m.id == open)?;
-    let stays = |m: &&MessageSummary| !targets.contains(&m.id);
+    let stays = |m: &&&MessageSummary| !targets.contains(&m.id);
     items[pos + 1..]
         .iter()
         .find(stays)

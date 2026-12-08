@@ -50,7 +50,7 @@
 //! | `Send { id, draft }` | the actor whose address equals `draft.from` (ignoring case), else the first account | `SendFailed` |
 //! | `RunSearch` | the search index (blocking pool, at most [`SEARCH_LIMIT`] hits) | — |
 //! | `LoadMore` | the repository (next page of [`PAGE`] rows) | — |
-//! | `Notify`, `PersistSettings`, `ShowError` | returned as `Err` by [`SyncHandle::apply`] | — |
+//! | `Notify`, `NewMail`, `PersistSettings`, `ShowError` | returned as `Err` by [`SyncHandle::apply`] | — |
 //!
 //! At start the dispatcher reads the persisted op queue, emits [`Action::RestoreOps`] once
 //! (before any other event), and hands each op to its account's actor as soon as that account
@@ -94,6 +94,8 @@ pub use load_more::PAGE;
 
 /// Most hits a `RunSearch` returns.
 pub const SEARCH_LIMIT: u32 = 200;
+/// Most hits whose display data a search fetches.
+const SEARCH_SUMMARY_LIMIT: usize = 200;
 
 /// How long [`SyncRuntime::shutdown`] (and account removal) waits for an actor to stop
 /// before aborting its task.
@@ -235,7 +237,7 @@ impl SyncHandle {
 
     /// Route one reducer effect (see the [module docs](self)).
     ///
-    /// Returns `Err(effect)` for effects that are not the runtime's job (`Notify`,
+    /// Returns `Err(effect)` for effects that are not the runtime's job (`Notify`, `NewMail`,
     /// `PersistSettings`, `ShowError`) so the app handles them on the UI side.
     #[allow(
         clippy::result_large_err,
@@ -243,7 +245,10 @@ impl SyncHandle {
     )]
     pub fn apply(&self, effect: Effect) -> Result<(), Effect> {
         match effect {
-            Effect::Notify(_) | Effect::PersistSettings(_) | Effect::ShowError(_) => Err(effect),
+            Effect::Notify(_)
+            | Effect::NewMail(_)
+            | Effect::PersistSettings(_)
+            | Effect::ShowError(_) => Err(effect),
             effect => {
                 self.post(Msg::Effect(effect));
                 Ok(())
@@ -438,16 +443,29 @@ impl Dispatcher {
             }
             Effect::RunSearch { query, text } => {
                 let index = Arc::clone(&self.deps.index);
+                let repo = Arc::clone(&self.deps.repo);
                 let events = self.events.clone();
                 self.spawn_helper(async move {
                     let result = blocking(move || index.search(&query, SEARCH_LIMIT)).await;
-                    events.emit(match result {
-                        Ok(ids) => Action::SearchResults { text, ids },
-                        Err(e) => Action::SearchFailed {
+                    match result {
+                        Ok(ids) => {
+                            events.emit(Action::SearchResults {
+                                text: text.clone(),
+                                ids: ids.clone(),
+                            });
+                            // Display data for the hits; a failure leaves the rows to the ids.
+                            let shown: Vec<_> =
+                                ids.into_iter().take(SEARCH_SUMMARY_LIMIT).collect();
+                            if let Ok(messages) = blocking(move || repo.get_messages(&shown)).await
+                            {
+                                events.emit(Action::SearchSummaries { text, messages });
+                            }
+                        }
+                        Err(e) => events.emit(Action::SearchFailed {
                             text,
                             error: e.to_string(),
-                        },
-                    });
+                        }),
+                    }
                 });
             }
             Effect::LoadMore { view, before } => {
@@ -456,7 +474,10 @@ impl Dispatcher {
                 let accounts = self.actors.iter().map(|e| e.account.clone()).collect();
                 self.spawn_helper(load_more::run(repo, events, view, before, accounts));
             }
-            other @ (Effect::Notify(_) | Effect::PersistSettings(_) | Effect::ShowError(_)) => {
+            other @ (Effect::Notify(_)
+            | Effect::NewMail(_)
+            | Effect::PersistSettings(_)
+            | Effect::ShowError(_)) => {
                 tracing::warn!(effect = ?other, "UI effect reached the sync runtime; ignored");
             }
         }

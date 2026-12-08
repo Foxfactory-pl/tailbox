@@ -402,18 +402,13 @@ fn sync_failed_clears_loading_and_toasts() {
 fn new_mail_notifications_table() {
     let unread = |u| row(&inbox("a", u), Flags::EMPTY);
     let read = |u| row(&inbox("a", u), Flags::SEEN);
-    let cases: Vec<(Vec<MessageSummary>, bool, bool, Option<&str>)> = vec![
-        (vec![unread(5)], true, true, Some("Ann: subject 5")),
-        (
-            vec![unread(5), unread(6)],
-            true,
-            true,
-            Some("2 new messages"),
-        ),
-        (vec![read(5)], true, true, None),
-        (vec![unread(1)], true, true, None),  // already known
-        (vec![unread(5)], false, true, None), // back-fill, not new mail
-        (vec![unread(5)], true, false, None), // notifications disabled
+    let cases: Vec<(Vec<MessageSummary>, bool, bool, usize)> = vec![
+        (vec![unread(5)], true, true, 1),
+        (vec![unread(5), unread(6)], true, true, 2),
+        (vec![read(5)], true, true, 0),
+        (vec![unread(1)], true, true, 0),  // already known
+        (vec![unread(5)], false, true, 0), // back-fill, not new mail
+        (vec![unread(5)], true, false, 0), // notifications disabled
     ];
     for (msgs, new_mail, enabled, expected) in cases {
         let mut s = loaded(1);
@@ -431,16 +426,21 @@ fn new_mail_notifications_table() {
         );
         assert_eq!(
             fx,
-            expected
-                .map(|t| Effect::Notify(t.into()))
-                .into_iter()
-                .collect::<Vec<_>>()
+            if expected == 0 {
+                vec![]
+            } else {
+                vec![Effect::NewMail(
+                    (5..5 + u32::try_from(expected).unwrap())
+                        .map(unread)
+                        .collect(),
+                )]
+            }
         );
     }
 }
 
 #[test]
-fn notification_without_sender_uses_placeholder() {
+fn notification_without_sender_is_still_reported() {
     let mut s = loaded(0);
     let mut m = row(&inbox("a", 4), Flags::EMPTY);
     m.from = None;
@@ -455,7 +455,8 @@ fn notification_without_sender_uses_placeholder() {
             new_mail: true,
         },
     );
-    assert_eq!(fx, vec![Effect::Notify("New mail: subject 4".into())]);
+    assert_eq!(fx.len(), 1);
+    assert!(matches!(&fx[0], Effect::NewMail(v) if v.len() == 1 && v[0].from.is_none()));
 }
 
 // ---- reader ---------------------------------------------------------------------------------
@@ -1036,6 +1037,52 @@ fn search_flow_and_stale_results() {
     );
     assert_eq!(s.search.results.len(), 2);
     assert!(reduce(&mut s, Action::Search("world".into())).is_empty());
+}
+
+#[test]
+fn search_summaries_follow_results_and_ignore_stale_text() {
+    let mut s = loaded(1);
+    reduce(&mut s, Action::Search("hello".into()));
+    let m = |uid| row(&inbox("a", uid), Flags::EMPTY);
+    // summaries of another query are dropped
+    reduce(
+        &mut s,
+        Action::SearchSummaries {
+            text: "old".into(),
+            messages: vec![m(1)],
+        },
+    );
+    assert!(s.search.summaries.is_empty());
+    reduce(
+        &mut s,
+        Action::SearchSummaries {
+            text: "hello".into(),
+            messages: vec![m(1), m(2)],
+        },
+    );
+    assert_eq!(s.search.summaries.len(), 2);
+    // results that do not list a summary prune it
+    reduce(
+        &mut s,
+        Action::SearchResults {
+            text: "hello".into(),
+            ids: vec![inbox("a", 2)],
+        },
+    );
+    assert_eq!(s.search.summaries, vec![m(2)]);
+    // a message that disappears is removed from both
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![],
+            removed: vec![inbox("a", 2)],
+            end_reached: false,
+            new_mail: false,
+        },
+    );
+    assert!(s.search.summaries.is_empty());
 }
 
 #[test]

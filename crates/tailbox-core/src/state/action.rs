@@ -97,6 +97,13 @@ pub enum Action {
         /// Matching messages, best first.
         ids: Vec<MessageId>,
     },
+    /// Display data of the hits of a search (follows `SearchResults`).
+    SearchSummaries {
+        /// The query text they answer.
+        text: String,
+        /// Summaries of the hits, any order.
+        messages: Vec<MessageSummary>,
+    },
     /// A search failed.
     SearchFailed {
         /// The query text it answered.
@@ -186,8 +193,11 @@ pub enum Effect {
         /// The text it was parsed from.
         text: String,
     },
-    /// Raise a desktop notification (new mail).
+    /// Raise a desktop notification with this text.
     Notify(String),
+    /// Unread messages that just arrived in an Inbox. The UI decides whether and how to
+    /// notify (window focus is not part of the core state).
+    NewMail(Vec<MessageSummary>),
     /// Write the feature switches to the configuration file.
     PersistSettings(FeatureFlags),
     /// A failure that deserves more than a toast (e.g. a message could not be sent).

@@ -69,8 +69,14 @@ impl MessageRow {
     pub fn bind(&self, row: &RowVm) {
         let imp = self.imp();
         imp.sender.set_text(&row.sender);
-        imp.subject.set_text(&row.subject);
-        imp.preview.set_text(&row.preview);
+        match &row.subject_markup {
+            Some(m) => imp.subject.set_markup(m),
+            None => imp.subject.set_text(&row.subject),
+        }
+        match &row.preview_markup {
+            Some(m) => imp.preview.set_markup(m),
+            None => imp.preview.set_text(&row.preview),
+        }
         imp.time.set_text(&row.time);
         imp.star.set_visible(row.starred);
         imp.attachment.set_visible(row.has_attachment);
