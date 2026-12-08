@@ -1,6 +1,6 @@
 [package]
 name = "tailbox-auth"
-description = "Tailbox: Password and OAuth2 authentication, token refresh and secret stores."
+description = "Tailbox: Password and OAuth2 authentication, token refresh, secret stores and server autodiscovery."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,33 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# In-memory fakes for this crate's own ports (HTTP client, server probe), see `tailbox_auth::testing`.
+test-fakes = ["tailbox-core/test-fakes"]
+
 [dependencies]
+tailbox-core.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+http.workspace = true
+oauth2.workspace = true
+oo7.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tailbox-core = { workspace = true, features = ["test-fakes"] }
+insta.workspace = true
+# Enables this crate's own fakes for doc-tests.
+tailbox-auth = { path = ".", features = ["test-fakes"] }
+sha2.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

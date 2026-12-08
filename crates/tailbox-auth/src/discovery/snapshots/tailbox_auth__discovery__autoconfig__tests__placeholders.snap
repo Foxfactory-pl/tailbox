@@ -1,0 +1,29 @@
+---
+source: crates/tailbox-auth/src/discovery/autoconfig.rs
+expression: cfgs
+---
+[
+    DiscoveredConfig {
+        provider: Some(
+            "Hosting Mail for hosting.test",
+        ),
+        imap: ServerCfg {
+            host: "mail.hosting.test",
+            port: 993,
+            security: Tls,
+        },
+        smtp: ServerCfg {
+            host: "mail.hosting.test",
+            port: 587,
+            security: StartTls,
+        },
+        username: "Anna",
+        auth: [
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+]

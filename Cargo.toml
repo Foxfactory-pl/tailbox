@@ -59,7 +59,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 rusqlite_migration = "2.9"
 # auth
 oo7 = "0.7"
-oauth2 = "5.0"
+# default features off: they pull reqwest 0.12; tailbox-auth brings its own HTTP client (M3)
+oauth2 = { version = "5.0", default-features = false }
 # misc
 serde = { version = "1.0", features = ["derive"] }
 toml = "1.2"
@@ -73,6 +74,14 @@ tracing = "0.1"
 proptest = "1.12"
 insta = "1.49"
 criterion = "0.8"
+# M3 auth
+# reqwest: rustls (aws-lc-rs) + rustls-platform-verifier, i.e. the system CA store (ADR 0006).
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+http = "1.3"
+url = "2.5"
+base64 = "0.22"
+roxmltree = "0.21"
+sha2 = "0.10"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

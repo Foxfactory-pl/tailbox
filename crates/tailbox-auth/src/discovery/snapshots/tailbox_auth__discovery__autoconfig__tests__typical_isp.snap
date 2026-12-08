@@ -1,0 +1,98 @@
+---
+source: crates/tailbox-auth/src/discovery/autoconfig.rs
+expression: cfgs
+---
+[
+    DiscoveredConfig {
+        provider: Some(
+            "Example ISP Mail",
+        ),
+        imap: ServerCfg {
+            host: "imap.example-isp.test",
+            port: 993,
+            security: Tls,
+        },
+        smtp: ServerCfg {
+            host: "smtp.example-isp.test",
+            port: 465,
+            security: Tls,
+        },
+        username: "anna@example-isp.test",
+        auth: [
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+    DiscoveredConfig {
+        provider: Some(
+            "Example ISP Mail",
+        ),
+        imap: ServerCfg {
+            host: "imap.example-isp.test",
+            port: 993,
+            security: Tls,
+        },
+        smtp: ServerCfg {
+            host: "smtp.example-isp.test",
+            port: 587,
+            security: StartTls,
+        },
+        username: "anna@example-isp.test",
+        auth: [
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+    DiscoveredConfig {
+        provider: Some(
+            "Example ISP Mail",
+        ),
+        imap: ServerCfg {
+            host: "imap.example-isp.test",
+            port: 143,
+            security: StartTls,
+        },
+        smtp: ServerCfg {
+            host: "smtp.example-isp.test",
+            port: 465,
+            security: Tls,
+        },
+        username: "anna@example-isp.test",
+        auth: [
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+    DiscoveredConfig {
+        provider: Some(
+            "Example ISP Mail",
+        ),
+        imap: ServerCfg {
+            host: "imap.example-isp.test",
+            port: 143,
+            security: StartTls,
+        },
+        smtp: ServerCfg {
+            host: "smtp.example-isp.test",
+            port: 587,
+            security: StartTls,
+        },
+        username: "anna@example-isp.test",
+        auth: [
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+]

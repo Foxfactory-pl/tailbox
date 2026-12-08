@@ -1,0 +1,32 @@
+---
+source: crates/tailbox-auth/src/discovery/autoconfig.rs
+expression: cfgs
+---
+[
+    DiscoveredConfig {
+        provider: Some(
+            "Contoso (Microsoft 365)",
+        ),
+        imap: ServerCfg {
+            host: "outlook.office365.com",
+            port: 993,
+            security: Tls,
+        },
+        smtp: ServerCfg {
+            host: "smtp.office365.com",
+            port: 587,
+            security: StartTls,
+        },
+        username: "a@contoso.test",
+        auth: [
+            OAuth2(
+                Microsoft,
+            ),
+            Password,
+        ],
+        source: Autoconfig(
+            "https://example.test/config.xml",
+        ),
+        note: None,
+    },
+]
