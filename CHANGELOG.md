@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `tailbox --ephemeral`: real accounts with nothing kept: data in a temporary folder removed on exit, secrets in memory instead of the keyring, and a separate instance beside a running Tailbox.
+- `cargo xtask install` (build the `.deb` and reinstall it with apt) and `cargo xtask uninstall`.
 - Final application icon (envelope with a fox tail), shipped as hicolor PNG files from 16 to 512 px and set as the window's default icon; replaces the placeholder SVG.
 - Cargo workspace scaffold: `tailbox-core`, `tailbox-mime`, `tailbox-store`, `tailbox-auth`, `tailbox-sync`, the GTK4/libadwaita `tailbox` app crate (not a default member) and `xtask`.
 - `cargo xtask` tasks: `ci`, `fmt`, `lint`, `test`, `coverage`, `deps`, `deny`, `doc`.
@@ -39,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.
+- `--demo` runs as a separate instance instead of raising an already running Tailbox.
 - Sidebar: the unread counter is a compact rounded label instead of a tall pill stretched to the row height, and the Inbox icon is an outline tray with the same visual weight as the other folder icons.
 
 - The message list no longer duplicates its rows when relative times refresh every minute.

@@ -22,6 +22,8 @@ sudo apt install ./tailbox_0.1.0-1_amd64.deb
 
 Start Tailbox with `--demo` (or `TAILBOX_DEMO=1`) in a local terminal to see it with three fake accounts and sample mail. In demo mode the setup dialog accepts any address; the password `wrong` is rejected so you can see the error path.
 
+To try a real account without keeping anything, start it with `--ephemeral` instead. Tailbox then stores its settings, mail cache and drafts in a temporary folder that is deleted when you quit, keeps passwords in memory rather than in the keyring, and opens as a second window even if Tailbox is already running. A toast at startup reminds you that nothing is saved.
+
 ## Account setup
 
 Press the **+** button in the sidebar (or `Ctrl+Shift+N`). The dialog asks for your e-mail address, shows the detected server settings (editable), then asks you to sign in with a password or, for Google and Microsoft, through your browser. Tailbox tests the connection before it saves the account.

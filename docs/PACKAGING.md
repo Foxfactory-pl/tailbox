@@ -21,7 +21,11 @@ Dependencies (local terminal): `sudo apt install appstream desktop-file-utils` a
 ```bash
 cargo xtask package-check   # validate metainfo, desktop file and consistency (CI runs this)
 cargo xtask package         # package-check + release build + target/debian/tailbox_<version>_amd64.deb
+cargo xtask install         # package, then sudo apt install --reinstall -y the newest target/debian/tailbox_*.deb
+cargo xtask uninstall       # sudo apt remove tailbox (user data in ~/.config and ~/.local/share stays)
 ```
+
+`install` is for your own machine: it builds against the local glibc, so the package may not run on an older Ubuntu (see below). It uses `--reinstall` because the version usually stays the same between local builds, so a plain `apt install` would do nothing. Quit a running Tailbox and start it again afterwards.
 
 `Depends` is `$auto` (from `dpkg-shlibdeps`) plus explicit minimums `libgtk-4-1 (>= 4.14)` and `libadwaita-1-0 (>= 1.5)`, and a Secret Service provider (`gnome-keyring | kwalletmanager | keepassxc`). `Recommends`: `xdg-desktop-portal`, `ca-certificates` (the TLS verifier uses the system store).
 

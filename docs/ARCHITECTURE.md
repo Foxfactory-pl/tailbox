@@ -195,6 +195,7 @@ Only TLS and STARTTLS endpoints are accepted from autoconfig files; plaintext is
 | `runner` | `runner::spawn` runs two tiny tasks on the tokio runtime: effects from the store go to `Backend::send`, events from `Backend::events` go to the main thread. |
 | `runtime` | The background tokio runtime (ADR 0003). |
 | `demo` | `DemoBackend` (3 fake accounts, in-memory, `--demo` / `TAILBOX_DEMO=1`). |
+| `ephemeral` | `EphemeralRoot` (private temp data root, removed on drop) and `MemorySecretStore` for `--ephemeral`. |
 | `live` | `LiveBackend` and `LiveSetup`: the real backend over `tailbox-sync` and `tailbox-auth` (the default). |
 | `config` | `config.toml`: `AppConfig` (core `Config` plus `[usernames]`), the `ConfigFile` port and `ConfigStore`. |
 | `vm` | Pure view-models: `sidebar_vm`, `list_vm`, `reader_vm`, `setup::SetupModel`, plus formatting, colors and the list `diff`. |
@@ -217,7 +218,7 @@ Each snapshot change calls the window's `render`: it builds the view-models (`si
 
 ### The live backend (`live.rs`)
 
-Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. `ui::widgets::app::run` starts the live backend on the tokio runtime unless `--demo`/`TAILBOX_DEMO` asks for `DemoBackend`; the initial `AppState` gets the `FeatureFlags` from `config.toml`.
+Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. `ui::widgets::app::run` starts the live backend on the tokio runtime unless `--demo`/`TAILBOX_DEMO` asks for `DemoBackend`; the initial `AppState` gets the `FeatureFlags` from `config.toml`. With `--ephemeral` the live backend gets `Paths` under an `EphemeralRoot` and a `MemorySecretStore` instead of the XDG directories and the keyring, and the `GApplication` is `NON_UNIQUE` (as with `--demo`).
 
 ```
  Store ─ Effect ─► LiveBackend::send ─► SyncHandle::apply ──► account actors (tokio)

@@ -130,6 +130,8 @@ Start **Tailbox** from the app grid, or try it with fake accounts first:
 tailbox --demo
 ```
 
+To update, install the newer file the same way. To reinstall a file with the same version, use `sudo apt reinstall ./tailbox_0.1.0-1_amd64.deb` (plain `apt install` reports it as already installed). To uninstall: `sudo apt remove tailbox`. Your settings and mail cache in `~/.config/tailbox` and `~/.local/share/tailbox` are kept.
+
 The `.deb` is built on Ubuntu 24.04 and install-tested on clean 24.04 and 26.04. A Flatpak manifest for other distributions is in [packaging/flatpak/](packaging/flatpak/), but it hasn't been built yet; see [PACKAGING.md](docs/PACKAGING.md).
 
 <details>
@@ -139,8 +141,17 @@ On Ubuntu 24.04 or newer, from the repository root in a local terminal:
 
 ```bash
 sudo apt install libgtk-4-dev libadwaita-1-dev blueprint-compiler
-cargo run -p tailbox              # real accounts
-cargo run -p tailbox -- --demo    # fake accounts, no network
+cargo run -p tailbox                   # real accounts
+cargo run -p tailbox -- --demo         # fake accounts, no network
+cargo run -p tailbox -- --ephemeral    # real accounts, nothing saved
+```
+
+`--ephemeral` keeps config, mail cache and drafts in a private temporary folder that is removed when Tailbox quits, keeps passwords in memory instead of the keyring, and runs beside an already open Tailbox instead of handing over to it. It is meant for trying an account or a build without touching your real setup.
+
+To build the `.deb` on this machine and install it over the installed version (asks for your `sudo` password):
+
+```bash
+cargo xtask install
 ```
 
 The rich HTML view is always built, so also `sudo apt install libwebkitgtk-6.0-dev`.
@@ -170,6 +181,8 @@ cargo xtask bench           # search benchmark (100 000 messages)
 cargo xtask bench-startup   # startup time and memory
 cargo xtask package-check   # validate the desktop file and AppStream metadata
 cargo xtask package         # build the .deb with cargo-deb
+cargo xtask install         # build the .deb and (re)install it with apt (sudo)
+cargo xtask uninstall       # sudo apt remove tailbox
 ```
 
 Required tools: a stable Rust toolchain (1.85+), `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny` and `typos`. You also need Docker for `it` and the package build, and `cargo-deb`, `appstream` and `desktop-file-utils` for packaging.
