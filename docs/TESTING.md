@@ -36,7 +36,7 @@ Nextest is configured in `.config/nextest.toml` (`slow-timeout = { period = "50m
 | `sync` | `FakeImap` / `FakeSmtp` implementing the ports; adapter tests against scripted byte transcripts over `tokio::io::duplex` | `#[tokio::test(start_paused = true)]`: backoffs, IDLE timeouts and the 5 s undo window run in virtual time |
 | `auth` | fake token endpoint (in-process `hyper` on an ephemeral port in a few tests only), fake `SecretStore`, fake clock | |
 | `tailbox` app | view-model and motion-model unit tests (no display); small GTK smoke test under `xvfb-run`, outside the fast suite and the coverage gate | |
-| Integration (`cargo xtask it`, arrives with M2) | real Dovecot + Postfix (GreenMail) in Docker | CI on PRs, not in `cargo test` |
+| Integration (`cargo xtask it`) | real Dovecot 2.3 + GreenMail in Docker (`tests/it/`) | CI on PRs, not in `cargo test` |
 | Performance (`cargo xtask bench`, arrives with M1) | `criterion` benches: FTS on a synthetic 100k DB, html to text, header parse | CI tracks regressions |
 
 ## Writing fakes
@@ -69,3 +69,24 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 - `tailbox-mime`: corpus of synthetic `.eml` files in `crates/tailbox-mime/tests/corpus/` (a test fails below 30 files, and when a file is not listed). Snapshots are in `tests/snapshots/`; review changes with `cargo insta review`. Proptests use small case counts (16 to 32) to stay under 50 ms.
 - `tailbox-store`: unit tests use in-memory databases or temp dirs. The 100k-message search benchmark is `cargo xtask bench` (about a minute, not part of `ci`); results are recorded in `docs/perf/m1.md`.
 - Keep property tests cheap: set `ProptestConfig::with_cases(16..64)` and avoid materialising large collections.
+
+## M2 specifics (tailbox-sync)
+
+- `tailbox_sync::testing` (feature `test-fakes`) has `FakeConnector` (an `ImapConnector` over
+  `FakeImap`, with connect/IDLE failure injection, logs and `notify_idle()`) and `TestEnv`,
+  which wires every fake into an `AccountContext`. Assert on `env.imap.commands()`, the probes'
+  `calls()` and `env.drain_events()`.
+- Time: only `tailbox_sync::time` touches `tokio::time`. Tests run with
+  `#[tokio::test(start_paused = true)]` and `TokioClock`, a `Clock` that follows paused tokio
+  time, so the 5 s undo window, retry backoff, reconnect backoff and the 25 min IDLE re-issue
+  run in virtual time.
+- IMAP adapter tests replay scripted server transcripts over `tokio::io::duplex`
+  (`crates/tailbox-sync/src/imap/script.rs`). The SMTP adapter tests talk to a scripted SMTP
+  server on `127.0.0.1:0` (loopback only, plaintext only under `cfg(test)`).
+- The real TCP/TLS connect code cannot run in unit tests; it is covered by the integration
+  tests.
+- **Integration tests** (`crates/tailbox-sync/tests/it.rs`) are `#[ignore]`d, so the fast suite
+  and the coverage run skip them. `cargo xtask it` (needs Docker and `openssl`) creates a
+  throw-away CA in `target/it/certs`, starts `tests/it/docker-compose.yml`, runs them with the
+  nextest profile `it` (generous timeouts) and stops the containers. See
+  [tests/it/README.md](../tests/it/README.md).
