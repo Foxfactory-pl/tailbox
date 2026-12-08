@@ -9,6 +9,9 @@ services:
     volumes:
       - ./dovecot.conf:/etc/dovecot/dovecot.conf:ro
       - ${TAILBOX_IT_CERTS:?run through cargo xtask it}:/certs:ro
+    # Throw-away mail store owned by vmail (uid/gid 1000 in the image).
+    tmpfs:
+      - /srv/vmail:uid=1000,gid=1000,mode=0700
     ports:
       - "127.0.0.1:${TAILBOX_IT_IMAPS_PORT:-19993}:993"
       - "127.0.0.1:${TAILBOX_IT_IMAP_PORT:-19143}:143"
