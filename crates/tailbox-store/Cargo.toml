@@ -10,7 +10,8 @@ authors.workspace = true
 
 [dependencies]
 tailbox-core.workspace = true
-rusqlite.workspace = true
+# `fallible_uint`: u64 values (op ids, modseq) are range-checked by rusqlite.
+rusqlite = { workspace = true, features = ["fallible_uint"] }
 rusqlite_migration.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -18,7 +19,12 @@ thiserror.workspace = true
 [dev-dependencies]
 tailbox-core = { workspace = true, features = ["test-fakes"] }
 criterion.workspace = true
+proptest.workspace = true
 tempfile = "3"
+
+[[bench]]
+name = "search"
+harness = false
 
 [lints]
 workspace = true

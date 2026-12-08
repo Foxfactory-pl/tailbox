@@ -1875,6 +1875,7 @@ name = "tailbox-store"
 version = "0.1.0"
 dependencies = [
  "criterion",
+ "proptest",
  "rusqlite",
  "rusqlite_migration",
  "serde_json",
