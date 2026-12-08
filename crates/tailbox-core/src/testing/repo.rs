@@ -58,6 +58,7 @@ fn page(v: Vec<&MessageSummary>, limit: u32, offset: u32) -> Vec<MessageSummary>
 pub struct FakeRepository {
     state: Arc<Mutex<State>>,
     probe: Probe,
+    index: Option<super::FakeSearchIndex>,
 }
 
 impl Default for FakeRepository {
@@ -78,6 +79,23 @@ impl FakeRepository {
                 next_op: 1,
             })),
             probe: Probe::new(),
+            index: None,
+        }
+    }
+
+    /// Link a search index, so `delete_messages` and `reset_mailbox` also remove the
+    /// messages' index entries, as the port contract (and the real store) requires.
+    #[must_use]
+    pub fn with_index(mut self, index: super::FakeSearchIndex) -> Self {
+        self.index = Some(index);
+        self
+    }
+
+    fn unindex(&self, ids: &[MessageId]) {
+        if let Some(index) = &self.index {
+            for id in ids {
+                let _ = crate::SearchIndex::remove(index, id);
+            }
         }
     }
 
@@ -189,15 +207,25 @@ impl MailRepository for FakeRepository {
         for id in ids {
             s.messages.remove(id);
         }
+        drop(s);
+        self.unindex(ids);
         Ok(())
     }
 
     fn reset_mailbox(&self, account: &AccountId, mailbox: &str) -> PortResult<()> {
         self.probe.enter("reset_mailbox")?;
         let mut s = lock(&self.state);
+        let gone: Vec<MessageId> = s
+            .messages
+            .keys()
+            .filter(|id| id.account == *account && id.mailbox == mailbox)
+            .cloned()
+            .collect();
         s.messages
             .retain(|id, _| !(id.account == *account && id.mailbox == mailbox));
         s.checkpoints.remove(&(account.clone(), mailbox.to_owned()));
+        drop(s);
+        self.unindex(&gone);
         Ok(())
     }
 
@@ -295,6 +323,41 @@ mod tests {
             size: 1,
             thread_key: String::new(),
         }
+    }
+
+    #[test]
+    fn linked_index_follows_deletes_and_resets() {
+        use crate::{IndexDoc, SearchIndex};
+        let index = super::super::FakeSearchIndex::new();
+        let repo = FakeRepository::new().with_index(index.clone());
+        let a = msg("a", "INBOX", 1, 10, Flags::EMPTY);
+        let b = msg("a", "INBOX", 2, 11, Flags::EMPTY);
+        let c = msg("a", "Sent", 3, 12, Flags::EMPTY);
+        repo.upsert_messages(&[a.clone(), b.clone(), c.clone()])
+            .unwrap();
+        for m in [&a, &b, &c] {
+            index
+                .index(&IndexDoc {
+                    id: m.id.clone(),
+                    from: String::new(),
+                    to: String::new(),
+                    subject: m.subject.clone(),
+                    body: String::new(),
+                    attachment_names: String::new(),
+                    date: m.date,
+                    has_attachments: false,
+                })
+                .unwrap();
+        }
+        repo.delete_messages(&[a.id.clone()]).unwrap();
+        assert!(!index.contains(&a.id) && index.contains(&b.id));
+        repo.reset_mailbox(&acct("a"), "INBOX").unwrap();
+        assert!(!index.contains(&b.id) && index.contains(&c.id));
+        // without a linked index nothing else is touched
+        FakeRepository::new()
+            .delete_messages(&[c.id.clone()])
+            .unwrap();
+        assert!(index.contains(&c.id));
     }
 
     fn uids_of(v: &[MessageSummary]) -> Vec<u32> {
