@@ -220,22 +220,28 @@ fn it() -> Result<(), String> {
     let mut up = compose.to_vec();
     up.extend(["up", "-d", "--wait"]);
     run_in(&root, "docker", &up, &env)?;
+    // The app crate (live backend test) needs GTK to build; it is not a default member.
+    let mut packages = vec!["-p", "tailbox-sync"];
+    if gtk_available() {
+        packages.extend(["-p", "tailbox"]);
+    } else {
+        eprintln!("warning: GTK4/libadwaita dev packages not found; skipping the app's test");
+    }
+    let mut args = vec!["nextest", "run"];
+    args.extend(packages);
+    args.extend([
+        "--test",
+        "it",
+        "--run-ignored",
+        "only",
+        "--test-threads",
+        "1",
+        "--no-capture",
+    ]);
     let result = run_in(
         &root,
         "cargo",
-        &[
-            "nextest",
-            "run",
-            "-p",
-            "tailbox-sync",
-            "--test",
-            "it",
-            "--run-ignored",
-            "only",
-            "--test-threads",
-            "1",
-            "--no-capture",
-        ],
+        &args,
         &[
             ("TAILBOX_IT_CA", ca.as_str()),
             // Real servers: allow far more than the unit-test 50 ms budget.

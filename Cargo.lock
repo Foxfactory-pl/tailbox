@@ -3231,10 +3231,17 @@ dependencies = [
  "glib-build-tools",
  "gtk4",
  "libadwaita",
+ "serde",
+ "tailbox-auth",
  "tailbox-core",
  "tailbox-mime",
+ "tailbox-store",
+ "tailbox-sync",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "toml",
+ "tracing",
 ]
 
 [[package]]

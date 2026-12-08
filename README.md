@@ -4,7 +4,7 @@ A small, fast IMAP/SMTP email client for Ubuntu that looks good. Built with Rust
 
 Tailbox supports multiple accounts and ships with a deliberately minimal feature set. Optional features exist, but stay hidden until you switch them on in Settings.
 
-> **Status: pre-alpha, UI shell (M4).** The three-pane window and account setup work against an in-memory demo backend (`cargo run -p tailbox -- --demo`); the real mail engine is still being wired in. See the milestone table in [docs/DESIGN.md](docs/DESIGN.md#7-milestones-and-implementation-steps).
+> **Status: pre-alpha, UI shell (M4).** The three-pane window and account setup run on the real sync and auth engine (`cargo run -p tailbox`); an in-memory demo backend is available with `cargo run -p tailbox -- --demo`. See the milestone table in [docs/DESIGN.md](docs/DESIGN.md#7-milestones-and-implementation-steps).
 
 ## Why
 

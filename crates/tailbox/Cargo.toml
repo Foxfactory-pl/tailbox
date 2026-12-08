@@ -19,6 +19,12 @@ path = "src/main.rs"
 [dependencies]
 tailbox-core.workspace = true
 tailbox-mime.workspace = true
+tailbox-store.workspace = true
+tailbox-sync.workspace = true
+tailbox-auth.workspace = true
+serde.workspace = true
+toml.workspace = true
+tracing.workspace = true
 gtk4.workspace = true
 libadwaita.workspace = true
 tokio.workspace = true
@@ -28,6 +34,9 @@ thiserror.workspace = true
 
 [dev-dependencies]
 tailbox-core = { workspace = true, features = ["test-fakes"] }
+tailbox-sync = { workspace = true, features = ["test-fakes"] }
+tailbox-auth = { workspace = true, features = ["test-fakes"] }
+tempfile = "3"
 tokio = { workspace = true, features = ["rt", "macros", "time", "test-util"] }
 
 [build-dependencies]

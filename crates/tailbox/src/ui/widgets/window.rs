@@ -254,6 +254,12 @@ impl Window {
         }
     }
 
+    /// Show a transient message that is not part of the state (backend errors).
+    pub fn show_message(&self, text: &str) {
+        let toast = adw::Toast::builder().title(text).timeout(5).build();
+        self.imp().toast_overlay.add_toast(toast);
+    }
+
     /// Re-render with the current snapshot (relative times move on).
     pub fn refresh_times(&self) {
         self.ctx().dispatcher.with_snapshot(|s| {

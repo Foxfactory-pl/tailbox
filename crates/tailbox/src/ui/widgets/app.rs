@@ -6,7 +6,8 @@ use super::window::Window;
 use crate::backend::Backend;
 use crate::bench;
 use crate::clock::SystemClock;
-use crate::demo::{DemoBackend, UnwiredBackend};
+use crate::demo::DemoBackend;
+use crate::live;
 use crate::options::{Options, Scheme};
 use crate::runner;
 use crate::runtime::AppRuntime;
@@ -19,7 +20,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tailbox_core::{Action, AppState, Clock, FeatureFlags};
+use tailbox_core::paths::Paths;
+use tailbox_core::{Action, AppState, BrowserLauncher, Clock, Effect, FeatureFlags, PortResult};
 
 /// Reverse-DNS application ID (also the `GResource` prefix and `.desktop` name).
 const APP_ID: &str = "pl.foxfactory.Tailbox";
@@ -35,14 +37,31 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         }
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let mut ui_effects = None;
+    let mut flags = FeatureFlags::default();
     let backend: Arc<dyn Backend> = if options.demo {
         Arc::new(DemoBackend::new(clock.clone(), 3))
     } else {
-        Arc::new(UnwiredBackend::default())
+        let Some(paths) = Paths::from_xdg() else {
+            eprintln!("tailbox: cannot determine the home directory");
+            return glib::ExitCode::FAILURE;
+        };
+        let started = rt.handle().block_on(start_live(&paths, clock.clone()));
+        match started {
+            Ok(live) => {
+                ui_effects = Some(live.ui_effects());
+                flags = live.config().core.features;
+                Arc::new(live)
+            }
+            Err(e) => {
+                eprintln!("tailbox: {e}");
+                return glib::ExitCode::FAILURE;
+            }
+        }
     };
     let ports = runner::spawn(&rt.handle(), backend.clone());
     let dispatcher = Rc::new(Dispatcher::new(Store::new(
-        AppState::new(FeatureFlags::default()),
+        AppState::new(flags),
         ports.effects,
     )));
     let ctx = Ctx {
@@ -96,6 +115,10 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
                     }
                 }
             });
+            // Notifications and error toasts the live backend hands to the UI.
+            if let Some(ui) = ui_effects.clone() {
+                glib::spawn_future_local(show_ui_effects(app.clone(), win.downgrade(), ui));
+            }
             // One tick per second drives toast expiry and the undo window.
             glib::timeout_add_seconds_local(1, {
                 let ctx = ctx.clone();
@@ -133,6 +156,69 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     });
     // GTK would try to parse our own flags; hand it only the program name.
     app.run_with_args::<&str>(&[])
+}
+
+/// Open config, storage, keyring and HTTP client, then start the live backend (on the
+/// runtime).
+async fn start_live(paths: &Paths, clock: Arc<dyn Clock>) -> Result<live::LiveBackend, String> {
+    let (config, storage) = live::open_files(paths)?;
+    let secrets = tailbox_auth::KeyringSecretStore::open()
+        .await
+        .map_err(|e| format!("cannot open the keyring: {e}"))?;
+    let http = tailbox_auth::ReqwestHttp::new().map_err(|e| format!("cannot set up HTTPS: {e}"))?;
+    let ports = live::Ports {
+        secrets: Arc::new(secrets),
+        http: Arc::new(http),
+        browser: Arc::new(GioBrowser),
+        clock,
+    };
+    Ok(live::start_with(
+        config,
+        &storage,
+        ports,
+        live::TlsWiring::default(),
+    ))
+}
+
+/// Opens the `OAuth2` sign-in page in the default browser (from any thread).
+#[derive(Debug)]
+struct GioBrowser;
+
+impl BrowserLauncher for GioBrowser {
+    fn open(&self, url: &str) -> PortResult<()> {
+        let url = url.to_owned();
+        glib::MainContext::default().invoke(move || {
+            if let Err(e) =
+                gio::AppInfo::launch_default_for_uri(&url, None::<&gio::AppLaunchContext>)
+            {
+                eprintln!("tailbox: cannot open the browser: {e}");
+            }
+        });
+        Ok(())
+    }
+}
+
+/// `Effect::Notify` becomes a desktop notification, `Effect::ShowError` a toast.
+async fn show_ui_effects(
+    app: adw::Application,
+    win: glib::WeakRef<Window>,
+    effects: async_channel::Receiver<Effect>,
+) {
+    while let Ok(effect) = effects.recv().await {
+        match effect {
+            Effect::Notify(text) => {
+                let n = gio::Notification::new("Tailbox");
+                n.set_body(Some(&text));
+                app.send_notification(Some("new-mail"), &n);
+            }
+            Effect::ShowError(text) => {
+                if let Some(w) = win.upgrade() {
+                    w.show_message(&text);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn load_css() {

@@ -4,6 +4,8 @@
 //! - [`backend`]: the [`Backend`] trait (effects down, events up) and [`AccountSetupService`].
 //! - [`runner`]: forwards effects to the backend on the tokio thread and events back.
 //! - [`runtime`]: the background tokio runtime.
+//! - [`live`]: the real backend over `tailbox-sync` and `tailbox-auth` (the default).
+//! - [`config`]: `config.toml` (accounts, login names, feature flags, UI preferences).
 //! - [`demo`]: an in-memory backend with fake accounts (`--demo`, `TAILBOX_DEMO=1`).
 //! - [`motion`]: pure animation models (DESIGN.md §2.8), tested with a fake clock.
 //! - [`vm`]: pure view-models mapping a [`Snapshot`] to display data.
@@ -14,7 +16,9 @@
 pub mod backend;
 pub mod bench;
 pub mod clock;
+pub mod config;
 pub mod demo;
+pub mod live;
 pub mod motion;
 pub mod options;
 pub mod runner;

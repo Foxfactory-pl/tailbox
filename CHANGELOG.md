@@ -25,5 +25,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Sync engine (`tailbox-sync`, M2): `SyncRuntime`/`SyncHandle` for the app's effect runner, one `AccountActor` per account with reconnect backoff and IDLE, folder/header/flag sync with CONDSTORE and QRESYNC, resumable initial full-text index (text parts only, Gmail All Mail with `X-GM-MSGID` dedupe), op queue with the 5 s undo window, outbox with `APPEND` to Sent, IMAP adapter (`async-imap`, rustls, STARTTLS, XOAUTH2) and SMTP adapter (`lettre`).
 - Persistent outbox: `Store` implements `OutboxStore` (new `outbox` table, migration 0003; the port moved to `tailbox-core`), so unsent mail survives a restart. A failed `APPEND` to Sent after a successful send is retried with backoff without sending the mail again.
 - `cargo xtask it`: integration tests against Dovecot and GreenMail in Docker.
+- Live backend (`tailbox::live`): the app runs on `tailbox-sync` and `tailbox-auth` by default (`--demo` / `TAILBOX_DEMO=1` keep the demo backend). Accounts added in the setup dialog are tested against IMAP and SMTP, their secret goes to the keyring, the account to `config.toml`, and syncing starts at once; folder counters come from the local database. Feature flags are loaded from and saved to `config.toml`; new-mail notifications and backend errors reach the UI. Storage: `$XDG_DATA_HOME/tailbox/tailbox.db` (with the persistent outbox) and `$XDG_CACHE_HOME/tailbox/bodies`.
+- `config.toml` gains a `[usernames]` table for login names that differ from the address.
+- `LettreSmtp::check`: SMTP connection and login test without sending (used by the account setup).
+- `cargo xtask it` also runs the app's live-backend integration test (setup, sync, body fetch, send, restart) when GTK is available.
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main

@@ -690,60 +690,6 @@ impl AccountSetupService for DemoSetup {
     }
 }
 
-/// Backend used without `--demo` until the sync and auth crates are wired in: no accounts, and
-/// a setup service that explains how to try the app.
-pub struct UnwiredBackend {
-    tx: Sender<BackendEvent>,
-    rx: Receiver<BackendEvent>,
-}
-
-impl std::fmt::Debug for UnwiredBackend {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("UnwiredBackend").finish_non_exhaustive()
-    }
-}
-
-impl Default for UnwiredBackend {
-    fn default() -> Self {
-        let (tx, rx) = async_channel::unbounded();
-        let _ = tx.try_send(Action::AccountsLoaded(vec![]).into());
-        Self { tx, rx }
-    }
-}
-
-impl Backend for UnwiredBackend {
-    fn send(&self, _effect: Effect) {
-        let _ = &self.tx;
-    }
-    fn events(&self) -> Receiver<BackendEvent> {
-        self.rx.clone()
-    }
-    fn setup(&self) -> Arc<dyn AccountSetupService> {
-        Arc::new(UnwiredSetup)
-    }
-}
-
-#[derive(Debug)]
-struct UnwiredSetup;
-
-const UNWIRED: &str = "Real accounts are not connected yet. Start Tailbox with --demo to try it.";
-
-#[async_trait]
-impl AccountSetupService for UnwiredSetup {
-    async fn discover(&self, _email: &str) -> Result<Discovered, SetupError> {
-        Err(SetupError(UNWIRED.into()))
-    }
-    async fn test_password(&self, _a: &Account, _p: &str) -> Result<(), SetupError> {
-        Err(SetupError(UNWIRED.into()))
-    }
-    async fn sign_in_oauth(&self, _a: &Account, _p: OAuthProvider) -> Result<(), SetupError> {
-        Err(SetupError(UNWIRED.into()))
-    }
-    async fn finish(&self, _a: Account, _p: Option<String>) -> Result<(), SetupError> {
-        Err(SetupError(UNWIRED.into()))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -993,24 +939,5 @@ mod tests {
             assert!(preview_of(tm.body).chars().count() <= tailbox_core::PREVIEW_MAX_CHARS);
         }
         assert!(format!("{:?}", demo(1)).contains("DemoBackend"));
-    }
-
-    #[test]
-    fn unwired_backend_has_no_accounts_and_refuses_setup() {
-        let b = UnwiredBackend::default();
-        b.send(Effect::Notify("x".into()));
-        let ev = drain_rx(&b.events());
-        assert_eq!(ev.len(), 1);
-        let s = b.setup();
-        assert!(block_on(s.discover("a@b.co")).is_err());
-        let acc = crate::testutil::account("a", "A");
-        assert!(block_on(s.test_password(&acc, "x")).is_err());
-        assert!(block_on(s.sign_in_oauth(&acc, OAuthProvider::Google)).is_err());
-        assert!(block_on(s.finish(acc, None)).is_err());
-        assert!(format!("{b:?}").contains("Unwired"));
-    }
-
-    fn drain_rx(rx: &Receiver<BackendEvent>) -> Vec<BackendEvent> {
-        std::iter::from_fn(|| rx.try_recv().ok()).collect()
     }
 }

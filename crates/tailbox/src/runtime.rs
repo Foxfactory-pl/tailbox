@@ -10,12 +10,13 @@ pub struct AppRuntime {
 }
 
 impl AppRuntime {
-    /// Start a runtime with two worker threads (the app is IO bound and light).
+    /// Start a runtime with two worker threads (the app is IO bound and light), with the IO
+    /// and time drivers the sync engine needs.
     pub fn start() -> io::Result<Self> {
         let rt = Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("tailbox-rt")
-            .enable_time()
+            .enable_all()
             .build()?;
         Ok(Self { rt })
     }

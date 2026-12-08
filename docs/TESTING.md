@@ -71,6 +71,7 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 
 - The app crate is a library plus a thin binary. `cargo xtask test` runs its unit tests (view-models, store, dispatcher, effect runner, demo backend, options) with no display; they need the GTK development packages only to link.
 - **GTK smoke tests** live in `crates/tailbox/tests/smoke.rs`. They are `#[ignore]`d, so the fast suite and the coverage gate never run them. Run them from the repository root in a local terminal with `cargo xtask smoke`: it uses your display, or `xvfb-run` when none is set. They start the demo app, wait for the first populated list and render screenshots.
+- The live backend (`live.rs`) is unit-tested over `tailbox_sync::testing::TestEnv` with a fake `Wiring`, `FakeServerProbe` and `FakeSecretStore` (features `test-fakes` of `tailbox-sync` and `tailbox-auth`), with paused tokio time; `config.toml` handling goes through the `ConfigFile` port (`MemoryConfigFile`, or a temp dir for `FsConfigFile`). Its Docker integration test is `crates/tailbox/tests/it.rs`, run by `cargo xtask it` when GTK is available.
 - `cargo xtask bench-startup` builds the release binary and runs `tailbox --demo --bench-startup` five times (time to the first populated list and RSS). Results are recorded in `docs/perf/m4.md`.
 - Tests of GTK-free code that needs async use `tokio::runtime::Builder::new_current_thread()` or `#[tokio::test(flavor = "current_thread")]`; the demo backend is synchronous, so most tests need no runtime.
 

@@ -256,6 +256,29 @@ impl LettreSmtp {
         }
         params
     }
+
+    /// Connect, authenticate and disconnect without sending anything: the connection test of
+    /// the account setup. Errors map like [`SmtpPort::send`]'s (a rejected login is
+    /// [`PortError::Auth`] and invalidates the credentials).
+    pub async fn check(&self) -> PortResult<()> {
+        let creds = self.auth.credentials().await?;
+        let transport = build_transport(&self.params(&creds), COMMAND_TIMEOUT, &self.extra_roots)?;
+        let tested = crate::time::timeout(SEND_TIMEOUT, transport.test_connection()).await;
+        match tested {
+            None => Err(classify(Failure::Timeout, "SMTP connection test timed out")),
+            Some(Ok(true)) => Ok(()),
+            Some(Ok(false)) => Err(PortError::Offline(
+                "the SMTP server closed the connection".into(),
+            )),
+            Some(Err(e)) => {
+                let mapped = map_error(&e);
+                if matches!(mapped, PortError::Auth(_)) {
+                    self.auth.invalidate().await;
+                }
+                Err(mapped)
+            }
+        }
+    }
 }
 
 #[async_trait]
@@ -585,6 +608,46 @@ KnXH+nyPoTDrkaihJs93
         let h = harness(script, password(), Security::Tls).await;
         assert!(matches!(send(&h).await, Err(PortError::Auth(_))));
         assert_eq!(h.auth.invalidated.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn check_authenticates_without_sending() {
+        let h = harness(Script::default(), password(), Security::Tls).await;
+        h.smtp.check().await.unwrap();
+        let log = h.log.lock().unwrap().join("|");
+        assert!(log.contains("AUTH PLAIN") && log.contains("NOOP"), "{log}");
+        assert!(!log.contains("MAIL"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn check_maps_a_rejected_login_to_auth() {
+        let script = Script {
+            auth_reply: "535 5.7.8 bad credentials",
+            ..Script::default()
+        };
+        let h = harness(script, password(), Security::Tls).await;
+        assert!(matches!(h.smtp.check().await, Err(PortError::Auth(_))));
+        assert_eq!(h.auth.invalidated.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn check_of_a_silent_server_times_out() {
+        let script = Script {
+            silent: true,
+            ..Script::default()
+        };
+        let h = harness(script, password(), Security::Tls).await;
+        assert!(matches!(h.smtp.check().await, Err(PortError::Offline(_))));
+    }
+
+    #[tokio::test]
+    async fn check_passes_credential_errors_through() {
+        let auth = Arc::new(FakeAuth {
+            creds: Err(PortError::Auth("no token".into())),
+            invalidated: AtomicUsize::new(0),
+        });
+        let smtp = LettreSmtp::new(server(Security::Tls), auth);
+        assert_eq!(smtp.check().await, Err(PortError::Auth("no token".into())));
     }
 
     #[tokio::test]

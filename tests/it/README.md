@@ -15,6 +15,8 @@ cargo xtask it
 
 The task generates a throw-away CA and server certificate in `target/it/certs`, starts the
 containers with `docker compose -f tests/it/docker-compose.yml up -d --wait`, runs the
-`#[ignore]`d tests in `crates/tailbox-sync/tests/it.rs` with `cargo nextest run --run-ignored only`,
+`#[ignore]`d tests in `crates/tailbox-sync/tests/it.rs` and, when the GTK development packages
+are installed, `crates/tailbox/tests/it.rs` (the app's live backend: account setup, sync, body
+fetch, send and restart) with `cargo nextest run --run-ignored only`,
 and always stops the containers again. The tests read `TAILBOX_IT_CA` (path of the CA
 certificate) and skip themselves when it is not set.

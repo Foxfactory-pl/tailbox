@@ -194,7 +194,9 @@ Only TLS and STARTTLS endpoints are accepted from autoconfig files; plaintext is
 | `backend` | The `Backend` trait, `BackendEvent`, `AccountSetupService` and their plain data types. This is the only seam to the engine. |
 | `runner` | `runner::spawn` runs two tiny tasks on the tokio runtime: effects from the store go to `Backend::send`, events from `Backend::events` go to the main thread. |
 | `runtime` | The background tokio runtime (ADR 0003). |
-| `demo` | `DemoBackend` (3 fake accounts, in-memory, `--demo` / `TAILBOX_DEMO=1`) and `UnwiredBackend` (no accounts, used without `--demo` until the real engine is wired in). |
+| `demo` | `DemoBackend` (3 fake accounts, in-memory, `--demo` / `TAILBOX_DEMO=1`). |
+| `live` | `LiveBackend` and `LiveSetup`: the real backend over `tailbox-sync` and `tailbox-auth` (the default). |
+| `config` | `config.toml`: `AppConfig` (core `Config` plus `[usernames]`), the `ConfigFile` port and `ConfigStore`. |
 | `vm` | Pure view-models: `sidebar_vm`, `list_vm`, `reader_vm`, `setup::SetupModel`, plus formatting, colors and the list `diff`. |
 | `ui::widgets` | Window, rows, sidebar, reader and dialog glue; Blueprint templates are in `data/ui/*.blp`. |
 
@@ -213,19 +215,25 @@ Only TLS and STARTTLS endpoints are accepted from autoconfig files; plaintext is
 
 Each snapshot change calls the window's `render`: it builds the view-models (`sidebar_vm`, `list_vm`, `reader_vm`), compares them with the previous ones and only touches widgets that changed. The message list model is *spliced* (`vm::diff`), never rebuilt, so scrolling survives updates. List rows are `glib::BoxedAnyObject`s carrying an immutable `RowVm`; the selection lives in the store (`NoSelection` plus `.selected` CSS class), so there is exactly one source of truth. A one-second timer sends `Action::Tick` (only while a toast or an undoable op exists), a one-minute timer refreshes relative times.
 
-### Plugging in the real backend
+### The live backend (`live.rs`)
 
-Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. After M2 (`tailbox-sync`) and M3 (`tailbox-auth`) are merged:
+Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. `ui::widgets::app::run` starts the live backend on the tokio runtime unless `--demo`/`TAILBOX_DEMO` asks for `DemoBackend`; the initial `AppState` gets the `FeatureFlags` from `config.toml`.
 
-1. **Add the dependencies** `tailbox-sync` and `tailbox-auth` to `crates/tailbox/Cargo.toml` (they were removed from it in M4 to keep the branches independent).
-2. **Implement `Backend` for the sync handle** in a new `crates/tailbox/src/live.rs`:
-   - `send(&self, effect: Effect)`: forward to the sync handle (`Effect::Sync`, `FetchBody`, `EnqueueOp`, `CancelOp`, `ExecuteOp`, `Send`, `RunSearch`, `LoadMore`, `PersistSettings`, `Notify`, `ShowError`). It must not block; the handle's input channel is unbounded.
-   - `events(&self) -> Receiver<BackendEvent>`: wrap every event the handle emits. Events that are core `Action`s (`HeadersSynced`, `BodyFetched`, `OpSucceeded`, `OpFailed`, `ConnectivityChanged`, `IndexProgress`, `SearchResults`, `SendFinished`, ...) become `BackendEvent::Action(..)`. The folder list with counters becomes `BackendEvent::Folders { account, folders }` (`FolderInfo` is a `Mailbox` plus unread/total). The first event after start must be `Action::AccountsLoaded(accounts)` (and `Action::RestoreOps` for persisted ops), because the reducer only syncs accounts it knows.
-   - `setup(&self)`: return the adapter below.
-3. **Implement `AccountSetupService` over `tailbox-auth`'s `AccountSetup`**: `discover` maps to its autodiscovery (built-in table, ISPDB, manual fallback) and fills `Discovered { display_name, imap, smtp, auth, source }`; `test_password` and `sign_in_oauth` map to its password test and `OAuth2` (PKCE + loopback) flow; `finish` stores the secret in the keyring, persists the account in `config.toml`, tells the sync engine to start the account and makes it appear through `Action::AccountsLoaded`. Errors become `SetupError(String)` with a message that can be shown as is.
-4. **Select it in `ui::widgets::app::run`**: replace `UnwiredBackend::default()` by the live backend (keep `--demo`/`TAILBOX_DEMO` choosing `DemoBackend`). Load `FeatureFlags` from the config instead of `FeatureFlags::default()` and write them back on `Effect::PersistSettings`.
+```
+ Store ─ Effect ─► LiveBackend::send ─► SyncHandle::apply ──► account actors (tokio)
+                        │ Err(effect)                               │
+                        ├─ PersistSettings ─► config.toml           │ Action
+                        └─ Notify / ShowError ─► ui_effects()       ▼
+ Store ◄─ BackendEvent ◄─ pump task: Action ─► BackendEvent::Action (+ Folders from the repo)
+```
 
-Nothing else changes: view-models, store and widgets only see core types.
+- **Start-up**: `live::open_files` loads `config.toml` through `ConfigStore` (a parse error stops the app rather than overwriting the file), opens `tailbox.db` (repository, search index and outbox: `Store` implements all three) and the body cache (capped by `[cache] body_cache_max_mb`), then the GTK glue opens the keyring (`KeyringSecretStore`) and `ReqwestHttp` and calls `live::start_with`, which builds `AccountSetup` with `SyncProbe`. `LiveBackend::start` emits `Action::AccountsLoaded` with the configured accounts, starts the `SyncRuntime` (whose first event, `RestoreOps`, follows) and adds one actor per account: `AccountSetup::auth_provider(account, username)` rebuilds the `AuthProvider` from the keyring, `TlsWiring` builds `TlsImapConnector` and `LettreSmtp`. `SyncSettings::idle` follows the notifications flag, the index scope follows `[index]`.
+- **Effects** go to `SyncHandle::apply` without blocking. What it hands back is the app's job: `PersistSettings` is written to `config.toml` on the blocking pool (a failure becomes an error toast), `Notify` and `ShowError` go to `LiveBackend::ui_effects()`, which the GTK glue turns into a `gio::Notification` and an `AdwToast`.
+- **Events**: every runtime `Action` becomes `BackendEvent::Action`. The runtime does not report folders, so after `RestoreOps`, after each `HeadersSynced` of an account, and after `OpSucceeded`/`OpFailed`/`SendFinished`, the pump reads `folder_infos` from the repository (folders, unread from `unread_counts`, total = locally known UIDs) and emits `BackendEvent::Folders`.
+- **Account setup** (`LiveSetup`, the `AccountSetupService`): `discover` runs the auth crate's discovery and keeps the drafts (they carry the login name); the form gets the best draft, with `OAuth2` only when a client id is configured. `test_password` and `sign_in_oauth` verify through `AccountSetup` (which stores the secret only after both probes pass) and keep the `VerifiedAccount`; `finish` writes the account to `config.toml`, starts its actor with the verified `AuthProvider` and emits `AccountsLoaded`. If saving fails, the secret is deleted again. An id that is already configured is refused before anything is stored.
+- **`SyncProbe`** is the `ServerProbe` for `tailbox-auth`: an IMAP login with `TlsImapConnector` (the session is dropped) and `LettreSmtp::check` (connect and authenticate, no mail).
+- **Login names**: core `Account` has no username, so a login that differs from the address is kept in `config.toml` under `[usernames]` (`<account id> = "<login>"`) and passed to `auth_provider`.
+- **Testing**: unit tests run `LiveBackend` over the sync crate's `TestEnv` fakes with a fake `Wiring`, `FakeServerProbe`, `FakeSecretStore` and an in-memory `ConfigFile`; `crates/tailbox/tests/it.rs` (`cargo xtask it`) drives it against Dovecot and GreenMail.
 
 ## M2 implementation notes (sync)
 
