@@ -190,6 +190,14 @@ fn build_transport(
 /// TLS parameters: the platform verifier plus any extra trusted roots.
 fn tls_params(host: &str, roots: &[Certificate]) -> PortResult<TlsParameters> {
     let mut builder = TlsParameters::builder(host.to_owned());
+    // Unit tests never finish a TLS handshake; skipping the system store keeps them fast
+    // (loading it takes ~50 ms, the per-test budget). Production always uses the platform
+    // verifier; the integration tests exercise it.
+    #[cfg(test)]
+    {
+        builder =
+            builder.certificate_store(lettre::transport::smtp::client::CertificateStore::None);
+    }
     for root in roots {
         builder = builder.add_root_certificate(root.clone());
     }

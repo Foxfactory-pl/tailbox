@@ -134,7 +134,7 @@ pub struct TestEnv {
     pub connector: FakeConnector,
     /// Fake SMTP server.
     pub smtp: FakeSmtp,
-    /// Header cache and op queue.
+    /// Header cache and op queue; linked to `index`, so deletes and resets unindex too.
     pub repo: FakeRepository,
     /// Search index.
     pub index: FakeSearchIndex,
@@ -175,12 +175,13 @@ impl TestEnv {
             imap.add_mailbox(path, Some(role));
         }
         let (events, rx) = EventSink::channel();
+        let index = FakeSearchIndex::new();
         Self {
             connector: FakeConnector::new(imap.clone()),
             imap,
             smtp: FakeSmtp::new(),
-            repo: FakeRepository::new(),
-            index: FakeSearchIndex::new(),
+            repo: FakeRepository::new().with_index(index.clone()),
+            index,
             cache: FakeBodyCache::new(),
             clock: TokioClock::starting_at(Timestamp::from_secs(1_700_000_000)),
             pause: PauseSwitch::new(),

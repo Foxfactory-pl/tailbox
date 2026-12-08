@@ -387,7 +387,10 @@ mod engine {
         assert_eq!((report.new, report.removed), (1, 1), "{report:?}");
         assert!(report.changed >= 1, "{report:?}");
         assert_eq!(e.repo.uids(&account, "INBOX").unwrap().len(), 20);
-        assert_eq!(e.index.search(&parse_query("arrived"), 10).unwrap().len(), 1);
+        assert_eq!(
+            e.index.search(&parse_query("arrived"), 10).unwrap().len(),
+            1
+        );
         let synced = std::iter::from_fn(|| e.rx.try_recv().ok())
             .any(|a| matches!(a, Action::HeadersSynced { new_mail: true, .. }));
         assert!(synced);
