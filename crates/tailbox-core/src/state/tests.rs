@@ -729,10 +729,19 @@ fn error_toast_can_be_dismissed_and_expires() {
             error: "y".into(),
         },
     );
+    assert_eq!(s.toasts.len(), 1, "the second error replaced the first");
+    assert_eq!(s.toasts[0].text, "Sync failed: y");
     let first = s.toasts[0].id;
-    assert_ne!(first, s.toasts[1].id);
     assert!(reduce(&mut s, Action::DismissToast(first)).is_empty());
-    assert_eq!(s.toasts.len(), 1);
+    assert!(s.toasts.is_empty());
+    reduce(
+        &mut s,
+        Action::SyncFailed {
+            account: AccountId::new("a"),
+            error: "z".into(),
+        },
+    );
+    assert_ne!(first, s.toasts[0].id);
     reduce(&mut s, Action::Tick(Timestamp::from_millis(TOAST_MS - 1)));
     assert_eq!(s.toasts.len(), 1);
     reduce(&mut s, Action::Tick(Timestamp::from_millis(TOAST_MS)));
@@ -940,10 +949,155 @@ fn flag_undo_restores_only_its_own_bit() {
         &mut s,
         op(OpKind::Star(true), vec![inbox("a", 1)], 0),
     ));
-    reduce(&mut s, Action::Undo(read.id));
-    assert_eq!(s.current_list().unwrap().items[0].flags, Flags::FLAGGED);
+    // The star replaced the read op's toast, which committed the read op: only the star is
+    // undoable, and undoing it leaves the read bit alone.
+    assert!(reduce(&mut s, Action::Undo(read.id)).is_empty());
     reduce(&mut s, Action::Undo(star.id));
-    assert!(s.current_list().unwrap().items[0].flags.is_empty());
+    assert_eq!(s.current_list().unwrap().items[0].flags, Flags::SEEN);
+}
+
+// ---- one toast at a time --------------------------------------------------------------------
+
+fn delete_uid(s: &mut AppState, uid: u32) -> Vec<Effect> {
+    reduce(s, op(OpKind::Delete, vec![inbox("a", uid)], 0))
+}
+
+#[test]
+fn new_action_replaces_the_toast_and_commits_the_old_op() {
+    let mut s = loaded(5);
+    let first = the_op(&delete_uid(&mut s, 5));
+    let old_toast = s.toasts[0].id;
+    let fx = delete_uid(&mut s, 4);
+    let second = match fx.as_slice() {
+        [Effect::EnqueueOp(op), Effect::ExecuteOp(released)] => {
+            assert_eq!(*released, first.id);
+            op.clone()
+        }
+        other => panic!("expected enqueue then release, got {other:?}"),
+    };
+    assert_eq!(s.toasts.len(), 1);
+    assert_eq!(s.toasts[0].op_id, Some(second.id));
+    assert_ne!(s.toasts[0].id, old_toast);
+    let tracked = |id| s.pending_ops.iter().find(|t| t.op.id == id).unwrap();
+    assert_eq!(tracked(first.id).phase, OpPhase::Executing);
+    assert_eq!(tracked(second.id).phase, OpPhase::Undoable);
+    // The first op can no longer be undone; undoing the second restores only its row.
+    assert!(reduce(&mut s, Action::Undo(first.id)).is_empty());
+    assert_eq!(items(&s), vec![3, 2, 1]);
+    reduce(&mut s, Action::Undo(second.id));
+    assert_eq!(items(&s), vec![4, 3, 2, 1]);
+    assert!(s.toasts.is_empty());
+}
+
+#[test]
+fn rapid_actions_leave_one_toast() {
+    let mut s = loaded(30);
+    let mut released = 0;
+    for uid in (1..=30).rev() {
+        released += delete_uid(&mut s, uid)
+            .iter()
+            .filter(|e| matches!(e, Effect::ExecuteOp(_)))
+            .count();
+        assert_eq!(s.toasts.len(), 1);
+    }
+    assert_eq!(released, 29);
+    let undoable = s
+        .pending_ops
+        .iter()
+        .filter(|t| t.phase == OpPhase::Undoable)
+        .count();
+    assert_eq!(undoable, 1);
+    // The one toast ends on the normal schedule.
+    reduce(
+        &mut s,
+        Action::Tick(Timestamp::from_secs(0).plus_millis(UNDO_WINDOW_MS)),
+    );
+    assert!(s.toasts.is_empty());
+}
+
+#[test]
+fn toasts_of_one_multi_account_action_coexist_and_are_replaced_together() {
+    let mut s = loaded(2);
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("b"),
+            mailbox: "INBOX".into(),
+            messages: vec![row(&inbox("b", 1), Flags::EMPTY)],
+            removed: vec![],
+            end_reached: false,
+            new_mail: false,
+        },
+    );
+    let fx = reduce(
+        &mut s,
+        op(OpKind::Delete, vec![inbox("a", 1), inbox("b", 1)], 0),
+    );
+    assert_eq!(fx.len(), 2);
+    assert_eq!(s.toasts.len(), 2);
+    let both: Vec<ToastId> = s.toasts.iter().map(|t| t.id).collect();
+    let fx = delete_uid(&mut s, 2);
+    assert_eq!(s.toasts.len(), 1);
+    assert!(s.toasts.iter().all(|t| !both.contains(&t.id)));
+    let released = fx
+        .iter()
+        .filter(|e| matches!(e, Effect::ExecuteOp(_)))
+        .count();
+    assert_eq!(released, 2, "both replaced ops were committed");
+}
+
+#[test]
+fn error_toast_is_replaced_by_an_action_toast() {
+    let mut s = loaded(2);
+    reduce(
+        &mut s,
+        Action::SyncFailed {
+            account: AccountId::new("a"),
+            error: "boom".into(),
+        },
+    );
+    delete_uid(&mut s, 1);
+    assert_eq!(s.toasts.len(), 1);
+    assert_eq!(s.toasts[0].text, "Moved to Trash");
+}
+
+#[test]
+fn non_undo_toast_replaces_an_undo_toast_and_commits_its_op() {
+    let mut s = loaded(2);
+    let queued = the_op(&delete_uid(&mut s, 2));
+    let fx = reduce(
+        &mut s,
+        Action::SyncFailed {
+            account: AccountId::new("a"),
+            error: "boom".into(),
+        },
+    );
+    assert_eq!(fx, vec![Effect::ExecuteOp(queued.id)]);
+    assert_eq!(s.toasts.len(), 1);
+    assert_eq!(s.toasts[0].op_id, None);
+    assert_eq!(s.pending_ops[0].phase, OpPhase::Executing);
+    // A failure toast of an op replaces whatever is shown, too.
+    let next = the_op(&delete_uid(&mut s, 1));
+    reduce(
+        &mut s,
+        Action::OpFailed {
+            op: next.id,
+            retryable: false,
+            error: "no Trash".into(),
+        },
+    );
+    assert_eq!(s.toasts.len(), 1);
+    assert_eq!(s.toasts[0].text, "Moved to Trash failed: no Trash");
+}
+
+#[test]
+fn steps_without_new_toasts_keep_the_toast() {
+    let mut s = loaded(2);
+    delete_uid(&mut s, 2);
+    reduce(&mut s, Action::Refresh);
+    reduce(&mut s, Action::SelectMessage(Some(inbox("a", 1))));
+    assert_eq!(s.toasts.len(), 1);
+    assert_eq!(s.pending_ops[0].phase, OpPhase::Undoable);
 }
 
 #[test]
@@ -1473,6 +1627,8 @@ fn check_invariants(s: &AppState) -> Result<(), TestCaseError> {
             hidden.extend(t.op.targets.iter().cloned());
         }
     }
+    // Toasts of one step only: at most one per account (the generator uses two) of an op.
+    prop_assert!(s.toasts.len() <= 2, "toasts stacked");
     let mut toast_ids = HashSet::new();
     for t in &s.toasts {
         prop_assert!(toast_ids.insert(t.id), "duplicate toast id");
