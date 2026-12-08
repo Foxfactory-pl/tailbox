@@ -95,6 +95,17 @@ impl MotionPrefs {
     /// Reduced motion: every duration is 0.
     pub const REDUCED: Self = Self { enabled: false };
 
+    /// The preference for the GTK setting `gtk-enable-animations` (the only place the glue reads
+    /// it; it re-reads it on `notify::gtk-enable-animations`).
+    ///
+    /// ```
+    /// use tailbox::motion::MotionPrefs;
+    /// assert_eq!(MotionPrefs::from_enable_animations(false), MotionPrefs::REDUCED);
+    /// ```
+    pub const fn from_enable_animations(enabled: bool) -> Self {
+        Self { enabled }
+    }
+
     /// `ms` when animations are enabled, otherwise 0.
     ///
     /// ```
@@ -128,6 +139,28 @@ mod tests {
         assert_eq!(MotionPrefs::REDUCED.spring_ms(UNDO_SPRING), 0);
         assert!(MotionPrefs::ENABLED.spring_ms(UNDO_SPRING) > 0);
         assert_eq!(TOMBSTONE_MS, 10_000);
+    }
+
+    #[test]
+    fn disabled_animations_make_every_duration_zero() {
+        let off = MotionPrefs::from_enable_animations(false);
+        assert_eq!(
+            MotionPrefs::from_enable_animations(true),
+            MotionPrefs::ENABLED
+        );
+        for ms in [
+            DELETE_SLIDE_MS,
+            ARCHIVE_SLIDE_MS,
+            SPAM_FADE_MS,
+            COLLAPSE_MS,
+            MARK_READ_MS,
+            NEW_MAIL_EXPAND_MS,
+            NEW_MAIL_HIGHLIGHT_MS,
+            OPEN_CROSSFADE_MS,
+        ] {
+            assert_eq!(off.ms(ms), 0);
+        }
+        assert_eq!(off.spring_ms(SWIPE_SPRING), 0);
     }
 
     #[test]

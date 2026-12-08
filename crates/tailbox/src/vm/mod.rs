@@ -4,6 +4,7 @@
 //! `Action`s, so all presentation logic (which rows, which labels, which icon) is unit-tested
 //! without a display.
 
+pub mod actions;
 pub mod colors;
 pub mod compose;
 pub mod compose_open;
@@ -11,9 +12,12 @@ pub mod diff;
 pub mod empty;
 pub mod format;
 pub mod list;
+pub mod list_motion;
 pub mod reader;
 pub mod setup;
+pub mod shortcuts;
 pub mod sidebar;
+pub mod toasts;
 
 pub use colors::{ACCOUNT_COLORS, account_color_index, initials};
 pub use empty::{EmptyKind, EmptyPage};
