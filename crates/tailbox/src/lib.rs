@@ -5,6 +5,7 @@
 //! - [`runner`]: forwards effects to the backend on the tokio thread and events back.
 //! - [`runtime`]: the background tokio runtime.
 //! - [`demo`]: an in-memory backend with fake accounts (`--demo`, `TAILBOX_DEMO=1`).
+//! - [`motion`]: pure animation models (DESIGN.md §2.8), tested with a fake clock.
 //! - [`vm`]: pure view-models mapping a [`Snapshot`] to display data.
 //! - [`ui`]: GTK widgets; thin glue only, excluded from the coverage gate.
 #![deny(missing_docs)]
@@ -14,6 +15,7 @@ pub mod backend;
 pub mod bench;
 pub mod clock;
 pub mod demo;
+pub mod motion;
 pub mod options;
 pub mod runner;
 pub mod runtime;
