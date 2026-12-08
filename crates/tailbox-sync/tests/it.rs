@@ -442,3 +442,123 @@ mod engine {
         assert_eq!(e.repo.pending_ops().unwrap(), Vec::new());
     }
 }
+
+// ---- the whole runtime, as the app drives it ---------------------------------------------------
+
+mod runtime {
+    use super::*;
+    use tailbox_core::testing::{FakeBodyCache, FakeRepository, FakeSearchIndex};
+    use tailbox_core::{
+        Account, AccountId, Action, AuthKind, Clock, Effect, OpId, OpKind, PendingOp, Timestamp,
+    };
+    use tailbox_sync::outbox::MemoryOutbox;
+    use tailbox_sync::runtime::{AccountWiring, RuntimeDeps, SyncRuntime};
+    use tailbox_sync::settings::SyncSettings;
+    use tailbox_sync::time::TokioClock;
+
+    async fn next(
+        rx: &async_channel::Receiver<Action>,
+        what: &str,
+        mut pred: impl FnMut(&Action) -> bool,
+    ) -> Action {
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        loop {
+            let left = deadline.saturating_duration_since(tokio::time::Instant::now());
+            match tokio::time::timeout(left, rx.recv()).await {
+                Ok(Ok(a)) if pred(&a) => return a,
+                Ok(Ok(_)) => {}
+                _ => panic!("timed out waiting for {what}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "needs Docker servers: cargo xtask it"]
+    async fn runtime_sync_idle_and_delete_end_to_end() {
+        let ca = require_servers!();
+        let name = user("rt");
+        let seed = dovecot(&name, Security::Tls, &ca).connect().await.unwrap();
+        for i in 0..3 {
+            seed.append("INBOX", Flags::EMPTY, &message(&format!("r{i}"), "hello"))
+                .await
+                .unwrap();
+        }
+        let clock = Arc::new(TokioClock::starting_at(Timestamp::from_secs(1_800_000_000)));
+        let index = FakeSearchIndex::new();
+        let (runtime, rx) = SyncRuntime::start(RuntimeDeps {
+            repo: Arc::new(FakeRepository::new().with_index(index.clone())),
+            index: Arc::new(index),
+            cache: Arc::new(FakeBodyCache::new()),
+            clock: clock.clone(),
+            outbox: Arc::new(MemoryOutbox::default()),
+            settings: SyncSettings {
+                index_throttle: Duration::ZERO,
+                ..SyncSettings::default()
+            },
+        });
+        let handle = runtime.handle();
+        let id = AccountId::new(name.clone());
+        let server = ServerCfg {
+            host: "localhost".into(),
+            port: 19993,
+            security: Security::Tls,
+        };
+        handle.add_account(AccountWiring {
+            account: Account {
+                id: id.clone(),
+                display_name: name.clone(),
+                email: format!("{name}@example.com"),
+                imap: server.clone(),
+                smtp: server,
+                auth: AuthKind::Password,
+                special_folders: Vec::new(),
+            },
+            imap: Arc::new(dovecot(&name, Security::Tls, &ca)),
+            smtp: Arc::new(tailbox_core::testing::FakeSmtp::new()),
+        });
+        assert!(handle.apply(Effect::Sync(id.clone())).is_ok());
+
+        let Action::HeadersSynced { messages, .. } = next(&rx, "INBOX sync", |a| {
+            matches!(a, Action::HeadersSynced { mailbox, messages, .. }
+                if mailbox == "INBOX" && messages.len() == 3)
+        })
+        .await
+        else {
+            unreachable!()
+        };
+        next(&rx, "index done", |a| {
+            matches!(a, Action::IndexProgress { done, total, .. } if done == total && *total >= 3)
+        })
+        .await;
+
+        // IDLE: a message delivered by another client shows up as new mail
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        seed.append("INBOX", Flags::EMPTY, &message("pushed", "via idle"))
+            .await
+            .unwrap();
+        next(&rx, "IDLE new mail", |a| {
+            matches!(a, Action::HeadersSynced { new_mail: true, messages, .. } if messages.len() == 1)
+        })
+        .await;
+
+        // delete through the op queue: EnqueueOp, then ExecuteOp once the window is over
+        let op = PendingOp {
+            id: OpId(1),
+            kind: OpKind::Delete,
+            targets: vec![messages[0].id.clone()],
+            not_before: clock.now().plus_millis(200),
+            attempts: 0,
+        };
+        assert!(handle.apply(Effect::EnqueueOp(op)).is_ok());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(handle.apply(Effect::ExecuteOp(OpId(1))).is_ok());
+        next(&rx, "op success", |a| {
+            matches!(a, Action::OpSucceeded(OpId(1)))
+        })
+        .await;
+        assert_eq!(seed.list_uids("Trash").await.unwrap().len(), 1);
+        assert_eq!(seed.list_uids("INBOX").await.unwrap().len(), 3);
+
+        runtime.shutdown().await;
+    }
+}
