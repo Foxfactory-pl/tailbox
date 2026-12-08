@@ -168,6 +168,16 @@ pub struct RemoteHeader {
     pub internal_date: Timestamp,
 }
 
+/// Changes of a mailbox since a MODSEQ (CONDSTORE / QRESYNC).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MailboxChanges {
+    /// `(uid, flags)` of messages whose flags changed (or that are new).
+    pub flags: Vec<(u32, Flags)>,
+    /// UIDs expunged since the MODSEQ, as reported by QRESYNC `VANISHED (EARLIER)`.
+    /// `None` when the server cannot report expunges; the caller then diffs UID sets.
+    pub vanished: Option<Vec<u32>>,
+}
+
 /// IMAP operations used by the sync engine. One value represents one connected,
 /// authenticated session; reconnection is the adapter's job.
 #[async_trait]
@@ -202,6 +212,48 @@ pub trait ImapPort: Send + Sync {
     async fn expunge(&self, path: &str, uids: &[u32]) -> PortResult<()>;
     /// `APPEND` a raw message; returns the new UID when the server reports it.
     async fn append(&self, path: &str, flags: Flags, raw: &[u8]) -> PortResult<Option<u32>>;
+
+    /// Flag changes and (with QRESYNC) expunges since `modseq`.
+    ///
+    /// The default asks [`ImapPort::fetch_flags_since`] and reports `vanished: None`;
+    /// adapters for QRESYNC servers override it with
+    /// `UID FETCH 1:* (FLAGS) (CHANGEDSINCE modseq VANISHED)`.
+    async fn fetch_changes_since(&self, path: &str, modseq: u64) -> PortResult<MailboxChanges> {
+        Ok(MailboxChanges {
+            flags: self.fetch_flags_since(path, modseq).await?,
+            vanished: None,
+        })
+    }
+
+    /// Gmail only (`X-GM-EXT-1`): `(uid, X-GM-MSGID)` pairs for the given UIDs.
+    ///
+    /// The default fails with [`PortError::Permanent`] for servers without the extension.
+    ///
+    /// [`PortError::Permanent`]: crate::PortError::Permanent
+    async fn gmail_message_ids(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, u64)>> {
+        let _ = (path, uids);
+        Err(crate::PortError::Permanent(
+            "X-GM-EXT-1 not supported".into(),
+        ))
+    }
+
+    /// Gmail only (`X-GM-EXT-1`): remove labels such as `\Inbox` (`-X-GM-LABELS`).
+    /// Removing `\Inbox` from a message in INBOX archives it.
+    ///
+    /// The default fails with [`PortError::Permanent`] for servers without the extension.
+    ///
+    /// [`PortError::Permanent`]: crate::PortError::Permanent
+    async fn gmail_remove_labels(
+        &self,
+        path: &str,
+        uids: &[u32],
+        labels: &[String],
+    ) -> PortResult<()> {
+        let _ = (path, uids, labels);
+        Err(crate::PortError::Permanent(
+            "X-GM-EXT-1 not supported".into(),
+        ))
+    }
 }
 
 // ----------------------------------------------------------------- smtp ----
