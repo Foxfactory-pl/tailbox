@@ -256,9 +256,10 @@ impl SmtpPort for LettreSmtp {
         let lettre_envelope = to_lettre_envelope(envelope)?;
         let creds = self.auth.credentials().await?;
         let transport = build_transport(&self.params(&creds), COMMAND_TIMEOUT, &self.extra_roots)?;
-        let sent = tokio::time::timeout(SEND_TIMEOUT, transport.send_raw(&lettre_envelope, raw));
-        match sent.await {
-            Err(_elapsed) => Err(classify(Failure::Timeout, "SMTP send timed out")),
+        let sent =
+            crate::time::timeout(SEND_TIMEOUT, transport.send_raw(&lettre_envelope, raw)).await;
+        match sent.ok_or(()) {
+            Err(()) => Err(classify(Failure::Timeout, "SMTP send timed out")),
             Ok(Ok(_)) => Ok(()),
             Ok(Err(e)) => {
                 let mapped = map_error(&e);
