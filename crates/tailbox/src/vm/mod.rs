@@ -6,6 +6,7 @@
 
 pub mod colors;
 pub mod compose;
+pub mod compose_open;
 pub mod diff;
 pub mod empty;
 pub mod format;

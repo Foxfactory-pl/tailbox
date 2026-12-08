@@ -74,6 +74,11 @@ impl Store {
         self.changed();
     }
 
+    /// Forward an effect that does not come from the reducer (saving a draft) to the runner.
+    pub fn emit(&self, effect: Effect) {
+        let _ = self.effects.try_send(effect);
+    }
+
     /// Apply an event from the backend.
     pub fn apply(&mut self, event: BackendEvent) {
         match event {
@@ -135,6 +140,12 @@ impl Dispatcher {
     /// Send a user intent or runtime event through the reducer.
     pub fn dispatch(&self, action: Action) {
         self.enqueue(Input::Action(action));
+    }
+
+    /// Hand an effect straight to the runner, bypassing the reducer (window-local work such as
+    /// saving a draft, which has no core action).
+    pub fn emit(&self, effect: Effect) {
+        self.store.borrow().emit(effect);
     }
 
     /// Apply a backend event.
@@ -267,6 +278,17 @@ mod tests {
         assert_eq!(s.snapshot().app.reader, Reader::Loading(id.clone()));
         assert_eq!(rx.try_recv().unwrap(), Effect::FetchBody(id));
         assert_eq!(s.snapshot().app.selection.view, View::Unified);
+    }
+
+    #[test]
+    fn emit_forwards_effects_without_changing_the_state() {
+        let (tx, rx) = async_channel::unbounded();
+        let d = Dispatcher::new(Store::new(AppState::default(), tx));
+        d.emit(Effect::ShowError("x".into()));
+        assert_eq!(rx.try_recv().unwrap(), Effect::ShowError("x".into()));
+        assert_eq!(d.with_snapshot(|s| s.revision), 0);
+        drop(rx);
+        d.emit(Effect::ShowError("y".into()));
     }
 
     #[test]

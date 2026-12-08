@@ -18,6 +18,7 @@ pub mod bench;
 pub mod clock;
 pub mod config;
 pub mod demo;
+pub mod drafts;
 pub mod live;
 pub mod motion;
 pub mod options;
