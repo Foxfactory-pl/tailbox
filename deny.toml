@@ -20,6 +20,10 @@ allow = [
     "MPL-2.0",
     "CC0-1.0",
 ]
+# M3 auth: Mozilla's CA bundle as data, pulled in by rustls-platform-verifier (ADR 0006).
+exceptions = [
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [bans]
 multiple-versions = "warn"
