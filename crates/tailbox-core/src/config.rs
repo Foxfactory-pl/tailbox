@@ -64,12 +64,15 @@ impl Default for CacheConfig {
     }
 }
 
-/// Optional OAuth client id overrides (otherwise the built-in ids are used).
+/// Optional OAuth client overrides (otherwise the built-in ids are used).
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OAuthOverrides {
     /// Google client id.
     pub google_client_id: Option<String>,
+    /// Google client secret that goes with `google_client_id` (Google requires one even
+    /// for desktop clients, where it is not actually secret).
+    pub google_client_secret: Option<String>,
     /// Microsoft client id.
     pub microsoft_client_id: Option<String>,
 }
@@ -201,6 +204,7 @@ mod tests {
         };
         c.cache.body_cache_max_mb = 42;
         c.oauth.google_client_id = Some("gid".into());
+        c.oauth.google_client_secret = Some("gsecret".into());
         c.index = IndexConfig {
             index_trash: true,
             index_spam: true,
