@@ -340,6 +340,32 @@ impl Window {
         }
     }
 
+    /// Bring the window forward and open what a notification points at.
+    pub fn open_target(&self, target: &crate::vm::notify::OpenTarget) {
+        use crate::vm::notify::OpenTarget;
+        if let Some(search) = self.imp().search.get() {
+            search.close();
+        }
+        self.present();
+        self.dispatch(Action::SelectView(target.view()));
+        if let OpenTarget::Message(id) = target {
+            self.dispatch(Action::SelectMessage(Some(id.clone())));
+            self.imp().inner_split.set_show_content(true);
+        }
+        self.imp().outer_split.set_show_content(true);
+    }
+
+    /// True while this is the active window and what it shows (for notification decisions).
+    pub fn focus_state(&self) -> crate::vm::notify::WindowFocus {
+        crate::vm::notify::WindowFocus {
+            active: gtk::prelude::GtkWindowExt::is_active(self),
+            view: self
+                .ctx()
+                .dispatcher
+                .with_snapshot(|s| s.app.selection.view.clone()),
+        }
+    }
+
     /// Show a transient message that is not part of the state (backend errors).
     pub fn show_message(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).timeout(5).build();

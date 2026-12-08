@@ -523,13 +523,8 @@ fn headers_synced(
             .iter()
             .filter(|m| !m.flags.contains(Flags::SEEN) && !known.contains(&m.id))
             .collect();
-        match fresh.as_slice() {
-            [] => {}
-            [one] => {
-                let who = one.from.as_ref().map_or("New mail", |a| a.display());
-                fx.push(Effect::Notify(format!("{who}: {}", one.subject)));
-            }
-            many => fx.push(Effect::Notify(format!("{} new messages", many.len()))),
+        if !fresh.is_empty() {
+            fx.push(Effect::NewMail(fresh.into_iter().cloned().collect()));
         }
     }
     let gone: HashSet<&MessageId> = removed.iter().collect();

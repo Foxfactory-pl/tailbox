@@ -402,18 +402,13 @@ fn sync_failed_clears_loading_and_toasts() {
 fn new_mail_notifications_table() {
     let unread = |u| row(&inbox("a", u), Flags::EMPTY);
     let read = |u| row(&inbox("a", u), Flags::SEEN);
-    let cases: Vec<(Vec<MessageSummary>, bool, bool, Option<&str>)> = vec![
-        (vec![unread(5)], true, true, Some("Ann: subject 5")),
-        (
-            vec![unread(5), unread(6)],
-            true,
-            true,
-            Some("2 new messages"),
-        ),
-        (vec![read(5)], true, true, None),
-        (vec![unread(1)], true, true, None),  // already known
-        (vec![unread(5)], false, true, None), // back-fill, not new mail
-        (vec![unread(5)], true, false, None), // notifications disabled
+    let cases: Vec<(Vec<MessageSummary>, bool, bool, usize)> = vec![
+        (vec![unread(5)], true, true, 1),
+        (vec![unread(5), unread(6)], true, true, 2),
+        (vec![read(5)], true, true, 0),
+        (vec![unread(1)], true, true, 0),  // already known
+        (vec![unread(5)], false, true, 0), // back-fill, not new mail
+        (vec![unread(5)], true, false, 0), // notifications disabled
     ];
     for (msgs, new_mail, enabled, expected) in cases {
         let mut s = loaded(1);
@@ -431,16 +426,21 @@ fn new_mail_notifications_table() {
         );
         assert_eq!(
             fx,
-            expected
-                .map(|t| Effect::Notify(t.into()))
-                .into_iter()
-                .collect::<Vec<_>>()
+            if expected == 0 {
+                vec![]
+            } else {
+                vec![Effect::NewMail(
+                    (5..5 + u32::try_from(expected).unwrap())
+                        .map(unread)
+                        .collect(),
+                )]
+            }
         );
     }
 }
 
 #[test]
-fn notification_without_sender_uses_placeholder() {
+fn notification_without_sender_is_still_reported() {
     let mut s = loaded(0);
     let mut m = row(&inbox("a", 4), Flags::EMPTY);
     m.from = None;
@@ -455,7 +455,8 @@ fn notification_without_sender_uses_placeholder() {
             new_mail: true,
         },
     );
-    assert_eq!(fx, vec![Effect::Notify("New mail: subject 4".into())]);
+    assert_eq!(fx.len(), 1);
+    assert!(matches!(&fx[0], Effect::NewMail(v) if v.len() == 1 && v[0].from.is_none()));
 }
 
 // ---- reader ---------------------------------------------------------------------------------

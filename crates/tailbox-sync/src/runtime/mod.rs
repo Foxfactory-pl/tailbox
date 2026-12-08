@@ -50,7 +50,7 @@
 //! | `Send { id, draft }` | the actor whose address equals `draft.from` (ignoring case), else the first account | `SendFailed` |
 //! | `RunSearch` | the search index (blocking pool, at most [`SEARCH_LIMIT`] hits) | — |
 //! | `LoadMore` | the repository (next page of [`PAGE`] rows) | — |
-//! | `Notify`, `PersistSettings`, `ShowError` | returned as `Err` by [`SyncHandle::apply`] | — |
+//! | `Notify`, `NewMail`, `PersistSettings`, `ShowError` | returned as `Err` by [`SyncHandle::apply`] | — |
 //!
 //! At start the dispatcher reads the persisted op queue, emits [`Action::RestoreOps`] once
 //! (before any other event), and hands each op to its account's actor as soon as that account
@@ -237,7 +237,7 @@ impl SyncHandle {
 
     /// Route one reducer effect (see the [module docs](self)).
     ///
-    /// Returns `Err(effect)` for effects that are not the runtime's job (`Notify`,
+    /// Returns `Err(effect)` for effects that are not the runtime's job (`Notify`, `NewMail`,
     /// `PersistSettings`, `ShowError`) so the app handles them on the UI side.
     #[allow(
         clippy::result_large_err,
@@ -245,7 +245,10 @@ impl SyncHandle {
     )]
     pub fn apply(&self, effect: Effect) -> Result<(), Effect> {
         match effect {
-            Effect::Notify(_) | Effect::PersistSettings(_) | Effect::ShowError(_) => Err(effect),
+            Effect::Notify(_)
+            | Effect::NewMail(_)
+            | Effect::PersistSettings(_)
+            | Effect::ShowError(_) => Err(effect),
             effect => {
                 self.post(Msg::Effect(effect));
                 Ok(())
@@ -471,7 +474,10 @@ impl Dispatcher {
                 let accounts = self.actors.iter().map(|e| e.account.clone()).collect();
                 self.spawn_helper(load_more::run(repo, events, view, before, accounts));
             }
-            other @ (Effect::Notify(_) | Effect::PersistSettings(_) | Effect::ShowError(_)) => {
+            other @ (Effect::Notify(_)
+            | Effect::NewMail(_)
+            | Effect::PersistSettings(_)
+            | Effect::ShowError(_)) => {
                 tracing::warn!(effect = ?other, "UI effect reached the sync runtime; ignored");
             }
         }

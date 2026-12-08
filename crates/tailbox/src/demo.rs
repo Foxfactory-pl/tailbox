@@ -646,6 +646,7 @@ impl Backend for DemoBackend {
                 });
             }
             Effect::Notify(_)
+            | Effect::NewMail(_)
             | Effect::PersistSettings(_)
             | Effect::ShowError(_)
             | Effect::SaveDraft { .. } => {}
