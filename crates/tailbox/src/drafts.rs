@@ -159,7 +159,9 @@ impl DraftStore {
     pub fn prune(&self, now: Timestamp, max_age_ms: i64) -> io::Result<usize> {
         let mut removed = 0;
         for (name, modified) in self.files.list()? {
-            if name.ends_with(".eml")
+            if std::path::Path::new(&name)
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("eml"))
                 && now.as_millis() - modified > max_age_ms
                 && self.files.remove(&name).is_ok()
             {
@@ -380,7 +382,10 @@ mod tests {
         let listed = files.list().unwrap();
         assert_eq!(listed.len(), 1);
         assert_eq!(listed[0].0, "k.eml");
-        assert_eq!(s.prune(Timestamp::from_millis(listed[0].1), 1000).unwrap(), 0);
+        assert_eq!(
+            s.prune(Timestamp::from_millis(listed[0].1), 1000).unwrap(),
+            0
+        );
         let far = Timestamp::from_millis(listed[0].1 + MAX_AGE_MS + 1);
         assert_eq!(s.prune(far, MAX_AGE_MS).unwrap(), 1);
         assert!(files.list().unwrap().is_empty());

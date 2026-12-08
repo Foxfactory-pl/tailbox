@@ -59,6 +59,10 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             }
         }
     };
+    if options.demo {
+        // A demo must not write into the user's data directory.
+        super::compose_dialog::set_drafts_dir(std::env::temp_dir().join("tailbox-demo-drafts"));
+    }
     let ports = runner::spawn(&rt.handle(), backend.clone());
     let dispatcher = Rc::new(Dispatcher::new(Store::new(
         AppState::new(flags),

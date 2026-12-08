@@ -41,6 +41,7 @@ fn demo_app_renders_screenshots() {
         "main-light.png",
         "setup-email-light.png",
         "setup-servers-light.png",
+        "compose-light.png",
     ] {
         let size = std::fs::metadata(dir.join(name)).map_or(0, |m| m.len());
         assert!(size > 10_000, "{name} missing or too small ({size} bytes)");

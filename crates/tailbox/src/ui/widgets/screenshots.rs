@@ -3,6 +3,7 @@
 use super::Ctx;
 use super::app::open_setup;
 use super::window::Window;
+use crate::vm::compose::ComposeCommand;
 use gtk4::prelude::*;
 use gtk4::{self as gtk, glib, graphene};
 use libadwaita as adw;
@@ -56,6 +57,13 @@ pub(super) async fn take(app: adw::Application, win: Window, ctx: Ctx, dir: Path
         &win,
         &dir.join(format!("setup-servers-{scheme}.png")),
     ));
+    adw::prelude::AdwDialogExt::force_close(&dialog);
+    settle(400).await;
+
+    // A reply to the open message, as Ctrl+R would open it.
+    super::compose_dialog::present(&win, &ctx.dispatcher, ComposeCommand::Reply);
+    settle(700).await;
+    report(capture(&win, &dir.join(format!("compose-{scheme}.png"))));
     app.quit();
 }
 

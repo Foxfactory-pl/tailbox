@@ -57,7 +57,20 @@ To be completed. Delete, archive, mark as spam and mark read/unread are animated
 
 Available in this version: `F5` sync, `Ctrl+Z` undo, `Up`/`Down` (in the message list, or `Alt+Up`/`Alt+Down` anywhere) to open the previous/next message, `Ctrl+Shift+N` add account, `Ctrl+Q` quit.
 
-Always-on shortcuts planned for the full release: `Ctrl+N` compose, `Ctrl+R` reply, `Ctrl+Shift+R` reply-all, `Ctrl+L` forward, `Delete`, `Ctrl+F` search, `Ctrl+Z` undo, `F5` sync.
+Always-on shortcuts planned for the full release: `Delete`, `Ctrl+F` search, `Ctrl+Z` undo, `F5` sync.
+
+## Writing messages
+
+`Ctrl+N` writes a new message, `Ctrl+R` replies, `Ctrl+Shift+R` replies to everybody and `Ctrl+L` forwards the message open in the reading pane. The compose window floats over the main window and fills the pane on narrow windows.
+
+![Compose, light](screenshots/compose-light.png)
+
+- **From** is shown only when you have several accounts; a reply is sent from the account that received the message.
+- **To** shows a chip under the field for every address. Text that is not an address is flagged in red and blocks sending; the tooltip of **Send** says what is missing. **Cc** and **Bcc** stay hidden until you press their buttons.
+- The body is plain text. A reply quotes the original and puts the cursor below it.
+- The paperclip attaches files through the system file chooser; remove one with the x on its chip. Above about 25 MB a warning appears, because most servers refuse more.
+- `Ctrl+Enter` (or **Send**) sends. The window closes at once and a toast follows the message: "Sending…", then "Message sent", or "queued" when you are offline; it goes out when the connection is back, even after a restart. If the server refuses it, you can retry, save it as a draft or discard it.
+- Tailbox keeps a local copy of what you type every 3 seconds (`$XDG_DATA_HOME/tailbox/drafts`, deleted after sending and after 30 days). Closing the window with unsent text saves it to the **Drafts** folder of the account.
 
 ## Search
 

@@ -29,5 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `config.toml` gains a `[usernames]` table for login names that differ from the address.
 - `LettreSmtp::check`: SMTP connection and login test without sending (used by the account setup).
 - `cargo xtask it` also runs the app's live-backend integration test (setup, sync, body fetch, send, restart) when GTK is available.
+- Compose (M5): `AdwDialog` with From picker (several accounts), To/Cc/Bcc chips with inline validation, plain-text body, attachments through the file chooser portal, `Ctrl+Enter` to send, toasts for sending and queued mail, and a retry / save / discard alert when delivery fails. Shortcuts `Ctrl+N`, `Ctrl+R`, `Ctrl+Shift+R`, `Ctrl+L`.
+- Drafts: a local `.eml` copy is autosaved every 3 s (`drafts` module, XDG data dir, pruned after 30 days) and closing an unsent message appends it to the account's Drafts folder. Additive core and sync changes: `Effect::SaveDraft`, `tailbox_mime::build_draft_message` (a message without recipients) and an `APPEND` with `\Seen \Draft` in the account actor.
 
 [Unreleased]: https://github.com/foxfactory/tailbox/commits/main
