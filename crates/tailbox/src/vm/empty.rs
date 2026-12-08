@@ -38,7 +38,7 @@ impl EmptyKind {
     pub const fn page(self) -> EmptyPage {
         match self {
             Self::NoAccounts => EmptyPage {
-                icon: "mail-unread-symbolic",
+                icon: "pl.foxfactory.Tailbox",
                 title: "Welcome to Tailbox",
                 description: "Add your first e-mail account to get started.",
                 action: Some("Add Account"),

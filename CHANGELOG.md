@@ -38,6 +38,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.
 - Sidebar: the unread counter is a compact rounded label instead of a tall pill stretched to the row height, and the Inbox icon is an outline tray with the same visual weight as the other folder icons.
 
 - The message list no longer duplicates its rows when relative times refresh every minute.
