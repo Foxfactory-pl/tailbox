@@ -118,7 +118,7 @@ Type your address and Tailbox finds the servers: its built-in provider table fir
 
 ## Install
 
-There's no public release yet. Grab the `tailbox-deb` artifact from a [CI run](https://github.com/Foxfactory-pl/tailbox/actions/workflows/ci.yml), or build the package yourself (below). Then, in a local terminal in the folder with the file:
+There's no public release yet, so build the package yourself (below). Then, in a local terminal in the folder with the file:
 
 ```bash
 sudo apt install ./tailbox_0.1.0-1_amd64.deb

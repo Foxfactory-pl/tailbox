@@ -29,7 +29,3 @@ jobs:
       # Built on 24.04 so it also installs there; see docs/PACKAGING.md.
       - name: .deb
         run: cargo xtask package
-      - uses: actions/upload-artifact@v4
-        with:
-          name: tailbox-deb
-          path: target/debian/*.deb
