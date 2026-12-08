@@ -3,7 +3,7 @@
 //! This crate depends on no other internal crate (DESIGN.md §2.2) and performs no IO.
 //! Map of the modules:
 //!
-//! - [`types`] (re-exported at the root): accounts, mailboxes, messages, flags, drafts.
+//! - `types` (re-exported at the root): accounts, mailboxes, messages, flags, drafts.
 //! - [`search`] / [`query`]: the [`SearchQuery`] model and the pure parser [`parse_query`].
 //! - [`ports`]: traits implemented by adapters; fakes live in `testing` (feature `test-fakes`).
 //! - [`ops`]: optimistic, undoable operations with their 5 s undo window.
@@ -30,10 +30,11 @@ pub use error::{PortError, PortResult};
 pub use features::FeatureFlags;
 pub use ops::{OpId, OpKind, PendingOp, UNDO_WINDOW_MS};
 pub use ports::{
-    AuthProvider, BodyCache, BrowserLauncher, Capabilities, Clock, Credentials, Envelope, ImapPort, IndexCheckpoint,
-    IndexDoc, MailRepository, MailboxStatus, RemoteHeader, RemoteMailbox, SearchIndex, Secret, SecretKey, SecretKind,
-    SecretStore, SmtpPort,
+    AuthProvider, BodyCache, BrowserLauncher, Capabilities, Clock, Credentials, Envelope, ImapPort,
+    IndexCheckpoint, IndexDoc, MailRepository, MailboxStatus, RemoteHeader, RemoteMailbox,
+    SearchIndex, Secret, SecretKey, SecretKind, SecretStore, SmtpPort,
 };
 pub use query::parse_query;
 pub use search::{SearchQuery, Term};
+pub use state::{Action, AppState, Effect, View, reduce};
 pub use types::*;

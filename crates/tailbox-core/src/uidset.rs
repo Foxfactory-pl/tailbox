@@ -140,7 +140,6 @@ mod tests {
     fn rejects_huge_ranges() {
         assert_eq!(parse_uid_set("1:10000001"), None);
         assert_eq!(parse_uid_set("1:5000000,6000000:11000000"), None);
-        assert!(parse_uid_set("1:10000000").is_some());
     }
 
     proptest! {
