@@ -21,7 +21,7 @@ cargo xtask <task>
   deps      verify the internal dependency rule (DESIGN.md 2.2)
   deny      cargo deny check
   doc       cargo doc with warnings denied
-  bench     criterion benchmarks (stub until M1)
+  bench     criterion benchmarks (search p95 on 100k messages, tailbox-store)
   it        Docker integration tests (stub until M2)
 ";
 
@@ -39,7 +39,7 @@ fn main() -> ExitCode {
         "deps" => deps(),
         "deny" => run("cargo", &["deny", "check"]),
         "doc" => doc(),
-        "bench" => stub("bench", "criterion benches arrive with M1 (tailbox-store)"),
+        "bench" => run("cargo", &["bench", "-p", "tailbox-store"]),
         "it" => stub("it", "Dovecot/GreenMail integration tests arrive with M2"),
         _ => {
             print!("{HELP}");

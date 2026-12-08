@@ -317,6 +317,9 @@ pub trait SearchIndex: Send + Sync {
     /// Remove a document (no error when absent).
     fn remove(&self, id: &MessageId) -> PortResult<()>;
     /// Execute a query; best matches first (BM25, then newest), at most `limit` hits.
+    ///
+    /// Implementations may rank only the newest N matches of a very broad query (the
+    /// `SQLite` store ranks the newest 5000) to keep latency within budget.
     fn search(&self, query: &SearchQuery, limit: u32) -> PortResult<Vec<MessageId>>;
 }
 

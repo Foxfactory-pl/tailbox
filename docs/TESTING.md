@@ -63,3 +63,9 @@ Excluded explicitly, kept small, and reviewed:
 - `xtask/src/main.rs`: the task runner entry point.
 
 The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list needs a justification in the PR. If logic is hiding in an excluded file, move it into a library crate and test it.
+
+## M1 specifics
+
+- `tailbox-mime`: corpus of synthetic `.eml` files in `crates/tailbox-mime/tests/corpus/` (a test fails below 30 files, and when a file is not listed). Snapshots are in `tests/snapshots/`; review changes with `cargo insta review`. Proptests use small case counts (16 to 32) to stay under 50 ms.
+- `tailbox-store`: unit tests use in-memory databases or temp dirs. The 100k-message search benchmark is `cargo xtask bench` (about a minute, not part of `ci`); results are recorded in `docs/perf/m1.md`.
+- Keep property tests cheap: set `ProptestConfig::with_cases(16..64)` and avoid materialising large collections.

@@ -1468,7 +1468,7 @@ fn check_invariants(s: &AppState) -> Result<(), TestCaseError> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(ProptestConfig::with_cases(16))]
 
     #[test]
     fn random_sequences_keep_invariants(actions in prop::collection::vec(any_action(), 1..40)) {

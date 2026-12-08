@@ -35,3 +35,26 @@ impl PortError {
 
 /// Result alias for port calls.
 pub type PortResult<T> = Result<T, PortError>;
+
+#[cfg(test)]
+mod tests {
+    use super::PortError;
+
+    #[test]
+    fn only_offline_and_transient_are_retryable() {
+        assert!(PortError::Offline("x".into()).is_retryable());
+        assert!(PortError::Transient("x".into()).is_retryable());
+        for e in [
+            PortError::Permanent("x".into()),
+            PortError::Auth("x".into()),
+            PortError::NotFound("x".into()),
+            PortError::Storage("x".into()),
+        ] {
+            assert!(!e.is_retryable());
+        }
+        assert_eq!(
+            PortError::Auth("bad".into()).to_string(),
+            "authentication failed: bad"
+        );
+    }
+}

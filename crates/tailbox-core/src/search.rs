@@ -1,10 +1,10 @@
-//! Parsed search queries (DESIGN.md §2.4). The parser itself is in [`parse_query`].
+//! Parsed search queries (DESIGN.md §2.4). The parser itself is in [`parse_query`](crate::query::parse_query).
 
 use crate::Timestamp;
 
 /// A parsed search query. All filters are combined with AND.
 ///
-/// Produced by [`parse_query`]; executed by `SearchIndex` implementations.
+/// Produced by [`parse_query`](crate::query::parse_query); executed by `SearchIndex` implementations.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SearchQuery {
     /// Free-text terms; each must match somewhere (from, to, subject, body, attachment names).

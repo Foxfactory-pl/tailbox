@@ -100,3 +100,11 @@ One `AccountActor` per account, with a command connection and (when notification
 - Virtualized `GtkListView` with `gio::ListStore`; compose in an `AdwDialog`; settings in an `AdwPreferencesDialog`.
 - All animations live in `tailbox::motion`, use `AdwTimedAnimation` / `AdwSpringAnimation`, and become instant when `gtk-enable-animations` is false.
 - Animation state machines (`Idle -> Leaving -> Collapsing -> Removed`, plus `Undoing`) are pure Rust in `tailbox::motion::model`, tested with a fake clock. Only the final widget-property step is untested GTK glue.
+
+## M1 implementation notes (core, mime, store)
+
+**Core API for later milestones.** `reduce(&mut AppState, Action) -> Vec<Effect>` is pure; time only enters through `Action::Op { now, .. }` and `Action::Tick(now)`, so the UI must send `Tick` regularly (the undo window is 5 s, `UNDO_WINDOW_MS`). Ids for ops, toasts and sends are allocated inside the reducer. `Effect::EnqueueOp` means "persist with `MailRepository::save_op`", `Effect::ExecuteOp` means "the undo window elapsed, run it", `Effect::CancelOp` means "drop it". At startup the runtime feeds persisted ops back with `Action::RestoreOps`. Ports are in `tailbox_core::ports`; async ports use `async_trait` (object-safe, `Send` futures), storage ports are synchronous and meant for `spawn_blocking`. `Timestamp` is milliseconds since the epoch and the only time type.
+
+**Store.** `Store` implements both `MailRepository` and `SearchIndex` on one SQLite connection (WAL, file mode 0600). FTS5 rowids encode the message date (`date_seconds * 256 + slot`) so "newest first" and `before:`/`after:` are rowid ranges. Letters that `unicode61` cannot fold (`ł`, `đ`, `ø` ...) are folded in Rust on both sides. Prefix matching starts at 3 characters, and broad queries rank only the newest 5000 matches (see `docs/perf/m1.md`). `Store::index_many` indexes a batch in one transaction and is what the sync engine should use. `BodyCacheDir` keeps its own `index.sqlite` inside the cache directory.
+
+**MIME.** `build_message` is deterministic: the caller passes the date and a unique token, so no clock or RNG is used. Text parts are always quoted-printable, `format=flowed`. `Bcc` is never written to headers; use `envelope_recipients` for the SMTP envelope. `thread_key` is opaque (root Message-ID, or `subject:<normalised>`).
