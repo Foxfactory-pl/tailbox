@@ -28,8 +28,30 @@ pub struct Options {
     pub scheme: Scheme,
     /// Open the account setup dialog at startup (`--open-setup`).
     pub open_setup: bool,
+    /// Print the version and exit (`--version`, `-V`).
+    pub version: bool,
+    /// Print the usage and exit (`--help`, `-h`).
+    pub help: bool,
     /// Unknown arguments (reported, then ignored; GTK may consume its own).
     pub unknown: Vec<String>,
+}
+
+/// The text of `--help`.
+pub const USAGE: &str = "\
+Usage: tailbox [OPTIONS]
+
+  --demo                 use fake in-memory accounts (no network, nothing is saved)
+  --color-scheme S       force light, dark or system
+  --open-setup           open the account setup dialog at startup
+  --screenshots DIR      write screenshots to DIR, then quit
+  --bench-startup        print startup time and memory, then quit
+  -V, --version          print the version
+  -h, --help             print this help
+";
+
+/// The text of `--version`.
+pub fn version_line() -> String {
+    format!("tailbox {}", env!("CARGO_PKG_VERSION"))
 }
 
 impl Options {
@@ -52,6 +74,8 @@ impl Options {
                 "--demo" => o.demo = true,
                 "--bench-startup" => o.bench_startup = true,
                 "--open-setup" => o.open_setup = true,
+                "--version" | "-V" => o.version = true,
+                "--help" | "-h" => o.help = true,
                 "--screenshots" => match args.next() {
                     Some(dir) => o.screenshots = Some(PathBuf::from(dir)),
                     None => o.unknown.push(a),
@@ -75,6 +99,16 @@ mod tests {
 
     fn parse(args: &[&str], env: Option<&str>) -> Options {
         Options::parse(args.iter().map(|s| (*s).to_owned()), env)
+    }
+
+    #[test]
+    fn version_and_help() {
+        assert!(parse(&["--version"], None).version);
+        assert!(parse(&["-V"], None).version);
+        assert!(parse(&["-h"], None).help);
+        assert!(parse(&["--help"], None).help);
+        assert!(version_line().starts_with("tailbox 0."));
+        assert!(USAGE.contains("--demo"));
     }
 
     #[test]

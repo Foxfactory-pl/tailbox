@@ -4,6 +4,7 @@
 //! excluded-from-coverage-free. This file itself is excluded from the coverage gate.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+mod package;
 mod rules;
 
 use std::collections::BTreeMap;
@@ -24,6 +25,8 @@ cargo xtask <task>
   bench     criterion benchmarks (search p95 on 100k messages, tailbox-store)
   it        Docker integration tests: Dovecot + GreenMail (tests/it, needs docker + openssl)
   smoke     GTK smoke tests of the app (needs a display or xvfb-run)
+  package-check  validate AppStream metainfo, desktop file and packaging consistency (CI-cheap)
+  package   package-check, then release build and `cargo deb` (needs cargo-deb; see docs/PACKAGING.md)
   bench-startup  release build, 5 runs of `tailbox --demo --bench-startup` (time and RSS)
 ";
 
@@ -47,6 +50,8 @@ fn main() -> ExitCode {
         "it" => it(),
         "smoke" => smoke(),
         "bench-startup" => bench_startup(),
+        "package-check" => package_check(),
+        "package" => package(),
         _ => {
             print!("{HELP}");
             return if task.is_empty() || task == "help" {
@@ -86,6 +91,47 @@ fn smoke() -> Result<(), String> {
         args.extend(test);
         run("xvfb-run", &args)
     }
+}
+
+/// Validate the AppStream metainfo and the desktop file with the distro tools, and check that
+/// metainfo, workspace version and Flatpak manifest agree.
+fn package_check() -> Result<(), String> {
+    let root = workspace_root();
+    let read = |rel: &str| {
+        std::fs::read_to_string(root.join(rel)).map_err(|e| format!("cannot read {rel}: {e}"))
+    };
+    let problems = package::check_consistency(
+        &read("Cargo.toml")?,
+        &read("data/pl.foxfactory.Tailbox.metainfo.xml")?,
+        &read("packaging/flatpak/pl.foxfactory.Tailbox.yml")?,
+    );
+    if !problems.is_empty() {
+        return Err(format!(
+            "packaging files disagree:\n  {}",
+            problems.join("\n  ")
+        ));
+    }
+    // `--no-net`: screenshot URLs only exist once the files are on the default branch.
+    run(
+        "appstreamcli",
+        &[
+            "validate",
+            "--no-net",
+            "data/pl.foxfactory.Tailbox.metainfo.xml",
+        ],
+    )?;
+    run(
+        "desktop-file-validate",
+        &["data/pl.foxfactory.Tailbox.desktop"],
+    )
+}
+
+/// Build the `.deb` (`target/debian/*.deb`). For a package that also runs on Ubuntu 24.04 build
+/// inside an `ubuntu:24.04` container (`packaging/docker/build-deb.sh`), see docs/PACKAGING.md.
+fn package() -> Result<(), String> {
+    package_check()?;
+    run("cargo", &["build", "--release", "-p", "tailbox"])?;
+    run("cargo", &["deb", "-p", "tailbox", "--no-build"])
 }
 
 /// Startup time and RSS of the release build with three demo accounts (docs/perf/m4.md).

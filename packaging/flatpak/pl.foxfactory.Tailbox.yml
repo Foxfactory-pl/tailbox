@@ -1,0 +1,58 @@
+# Flatpak manifest for Tailbox. Build and test (local terminal, from the repository root):
+#   packaging/flatpak/generate-sources.sh        # once, and whenever Cargo.lock changes
+#   flatpak-builder --user --install --force-clean build-dir packaging/flatpak/pl.foxfactory.Tailbox.yml
+#   flatpak run pl.foxfactory.Tailbox --demo
+# See docs/PACKAGING.md.
+app-id: pl.foxfactory.Tailbox
+runtime: org.gnome.Platform
+runtime-version: '49'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: tailbox
+
+finish-args:
+  - --share=network                       # IMAP, SMTP, OAuth2 and autoconfig
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets   # passwords live in the Secret Service (oo7)
+
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  env:
+    CARGO_HOME: /run/build/tailbox/cargo
+    CARGO_NET_OFFLINE: 'true'
+
+modules:
+  # Compiles data/ui/*.blp at build time; not needed at runtime.
+  - name: blueprint-compiler
+    buildsystem: meson
+    cleanup:
+      - '*'
+    sources:
+      - type: git
+        url: https://gitlab.gnome.org/GNOME/blueprint-compiler.git
+        tag: v0.16.0
+
+  - name: tailbox
+    buildsystem: simple
+    build-commands:
+      - cargo --offline fetch --manifest-path Cargo.toml --locked
+      - cargo --offline build --release --locked -p tailbox
+      - install -Dm755 target/release/tailbox -t /app/bin
+      - install -Dm644 data/pl.foxfactory.Tailbox.desktop -t /app/share/applications
+      - install -Dm644 data/pl.foxfactory.Tailbox.metainfo.xml -t /app/share/metainfo
+      - install -Dm644 data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg -t /app/share/icons/hicolor/scalable/apps
+      - install -Dm644 data/icons/hicolor/symbolic/apps/pl.foxfactory.Tailbox-symbolic.svg -t /app/share/icons/hicolor/symbolic/apps
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
+          - .claude
+      # Vendored crates, generated from Cargo.lock by packaging/flatpak/generate-sources.sh.
+      - cargo-sources.json

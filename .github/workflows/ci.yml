@@ -13,13 +13,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: System packages
-        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev blueprint-compiler
+        run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev blueprint-compiler appstream desktop-file-utils libwebkitgtk-6.0-dev
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-nextest,cargo-llvm-cov,cargo-deny,typos-cli
+          tool: cargo-nextest,cargo-llvm-cov,cargo-deny,typos-cli,cargo-deb
       - name: cargo xtask ci
         run: cargo xtask ci
+      # M7: the optional WebKit HTML view must keep compiling (apt: libwebkitgtk-6.0-dev).
+      - name: clippy with the webkit feature
+        run: cargo clippy -p tailbox --all-targets --features webkit -- -D warnings
+      - name: AppStream and desktop file validation
+        run: cargo xtask package-check
+      # Built on 24.04 so it also installs there; see docs/PACKAGING.md.
+      - name: .deb
+        run: cargo xtask package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tailbox-deb
+          path: target/debian/*.deb

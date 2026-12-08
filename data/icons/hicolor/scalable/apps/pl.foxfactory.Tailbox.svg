@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tailbox app icon: an envelope with a fox tail. Replace with final artwork before 1.0. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6853e"/>
+      <stop offset="1" stop-color="#d9531e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="24" y="38" width="80" height="54" rx="8" fill="#ffffff"/>
+  <path d="M28 44l36 28 36-28" fill="none" stroke="#d9531e" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M96 96c10 0 16-8 14-18-3 6-8 8-14 8z" fill="#ffffff"/>
+</svg>

@@ -52,3 +52,28 @@ glib-build-tools = "0.22"
 
 [lints]
 workspace = true
+
+# `cargo deb -p tailbox` (cargo-deb), see docs/PACKAGING.md. `$auto` lets dpkg-shlibdeps derive the
+# library packages from the binary; the explicit entries pin the minimum versions DESIGN.md
+# needs (Ubuntu 24.04 ships GTK 4.14 and libadwaita 1.5) and the runtime services.
+[package.metadata.deb]
+name = "tailbox"
+maintainer = "Tailbox contributors <https://github.com/foxfactory/tailbox/issues>"
+copyright = "Tailbox contributors, GPL-3.0-or-later"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Tailbox is a small, fast IMAP/SMTP email client built with GTK4 and libadwaita. \
+It supports several accounts, a unified inbox, full-text search, OAuth2 sign-in \
+for Gmail and Outlook, and keeps passwords in the system keyring."""
+section = "mail"
+priority = "optional"
+depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), gnome-keyring | kwalletmanager | keepassxc"
+recommends = "xdg-desktop-portal, ca-certificates"
+assets = [
+    ["target/release/tailbox", "usr/bin/", "755"],
+    ["../../data/pl.foxfactory.Tailbox.desktop", "usr/share/applications/", "644"],
+    ["../../data/pl.foxfactory.Tailbox.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["../../data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../data/icons/hicolor/symbolic/apps/pl.foxfactory.Tailbox-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
+    ["../../README.md", "usr/share/doc/tailbox/README.md", "644"],
+]

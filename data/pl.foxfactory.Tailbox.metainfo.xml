@@ -6,18 +6,66 @@
   <name>Tailbox</name>
   <summary>A small, fast IMAP/SMTP email client</summary>
   <description>
-    <p>Tailbox is an ultra-light email client with multiple accounts, a unified inbox, fast full-text search and pleasant animations. Optional features stay hidden until you enable them.</p>
+    <p>Tailbox is an ultra-light email client with multiple accounts, a unified inbox, fast full-text search and pleasant animations.</p>
+    <p>It reads and sends mail over IMAP and SMTP, signs in to Gmail and Outlook with OAuth2 or to any provider with a password, and keeps your passwords in the system keyring.</p>
+    <ul>
+      <li>Several accounts in one window, with a unified inbox</li>
+      <li>Delete, archive and mark as spam with undo, and smooth animations</li>
+      <li>Messages are shown as plain text by default; an optional sanitized HTML view blocks remote content</li>
+      <li>Optional features such as stars, priority and single-key shortcuts stay hidden until you enable them in Preferences</li>
+    </ul>
   </description>
   <launchable type="desktop-id">pl.foxfactory.Tailbox.desktop</launchable>
   <url type="homepage">https://github.com/foxfactory/tailbox</url>
   <url type="bugtracker">https://github.com/foxfactory/tailbox/issues</url>
+  <url type="vcs-browser">https://github.com/foxfactory/tailbox</url>
   <developer id="pl.foxfactory">
     <name>Fox Factory</name>
   </developer>
+  <categories>
+    <category>Network</category>
+    <category>Email</category>
+  </categories>
+  <keywords>
+    <keyword>email</keyword>
+    <keyword>mail</keyword>
+    <keyword>IMAP</keyword>
+    <keyword>SMTP</keyword>
+  </keywords>
+  <provides>
+    <binary>tailbox</binary>
+  </provides>
+  <screenshots>
+    <screenshot type="default">
+      <image type="source" width="1120" height="720">https://raw.githubusercontent.com/foxfactory/tailbox/main/docs/screenshots/main-light.png</image>
+      <caption>Unified inbox, message list and reader</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1120" height="720">https://raw.githubusercontent.com/foxfactory/tailbox/main/docs/screenshots/main-dark.png</image>
+      <caption>The same window in the dark style</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1120" height="720">https://raw.githubusercontent.com/foxfactory/tailbox/main/docs/screenshots/compose-light.png</image>
+      <caption>Writing a reply</caption>
+    </screenshot>
+    <screenshot>
+      <image type="source" width="1120" height="720">https://raw.githubusercontent.com/foxfactory/tailbox/main/docs/screenshots/prefs-light.png</image>
+      <caption>Preferences: optional features are off until you switch them on</caption>
+    </screenshot>
+  </screenshots>
   <content_rating type="oars-1.1"/>
+  <branding>
+    <color type="primary" scheme_preference="light">#f9b98c</color>
+    <color type="primary" scheme_preference="dark">#8c3510</color>
+  </branding>
   <requires>
     <display_length compare="ge">360</display_length>
   </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
   <releases>
     <release version="0.1.0" date="2026-12-07"/>
   </releases>

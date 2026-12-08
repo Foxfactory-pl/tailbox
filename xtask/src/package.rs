@@ -1,0 +1,85 @@
+//! Pure checks for `cargo xtask package` (the process-spawning part lives in `main.rs`).
+
+/// The version of the newest `<release>` in AppStream metainfo XML (the first one listed).
+pub(crate) fn latest_release_version(metainfo: &str) -> Option<String> {
+    let start = metainfo.find("<release ")?;
+    let tag = &metainfo[start..metainfo[start..].find('>').map(|e| start + e)?];
+    let v = tag.split("version=\"").nth(1)?;
+    Some(v.split('"').next()?.to_owned())
+}
+
+/// The `version` of the `[workspace.package]` table.
+pub(crate) fn workspace_version(cargo_toml: &str) -> Option<String> {
+    let doc: toml::Table = toml::from_str(cargo_toml).ok()?;
+    doc.get("workspace")?
+        .get("package")?
+        .get("version")?
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// Problems with the packaging files (empty when consistent): the metainfo release matches the
+/// workspace version, and the files the Flatpak manifest installs are the ones the `.deb` does.
+pub(crate) fn check_consistency(
+    workspace_toml: &str,
+    metainfo: &str,
+    flatpak: &str,
+) -> Vec<String> {
+    let mut problems = Vec::new();
+    match (
+        workspace_version(workspace_toml),
+        latest_release_version(metainfo),
+    ) {
+        (Some(w), Some(r)) if w == r => {}
+        (Some(w), Some(r)) => problems.push(format!(
+            "metainfo lists release {r} first but the workspace version is {w}"
+        )),
+        (None, _) => problems.push("no workspace version in Cargo.toml".into()),
+        (_, None) => problems.push("no <release> in the metainfo".into()),
+    }
+    for needle in [
+        "pl.foxfactory.Tailbox.desktop",
+        "pl.foxfactory.Tailbox.metainfo.xml",
+        "pl.foxfactory.Tailbox.svg",
+        "cargo-sources.json",
+    ] {
+        if !flatpak.contains(needle) {
+            problems.push(format!("the Flatpak manifest does not mention {needle}"));
+        }
+    }
+    problems
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const META: &str = r#"<releases><release version="0.2.0" date="2026-01-01"/><release version="0.1.0"/></releases>"#;
+
+    #[test]
+    fn newest_release_is_first() {
+        assert_eq!(latest_release_version(META).as_deref(), Some("0.2.0"));
+        assert_eq!(latest_release_version("<component/>"), None);
+        assert_eq!(latest_release_version("<release date=\"x\"/>"), None);
+    }
+
+    #[test]
+    fn reads_the_workspace_version() {
+        let t = "[workspace.package]\nversion = \"0.2.0\"\n";
+        assert_eq!(workspace_version(t).as_deref(), Some("0.2.0"));
+        assert_eq!(workspace_version("[package]\nversion = \"1\""), None);
+        assert_eq!(workspace_version("not toml ["), None);
+    }
+
+    #[test]
+    fn consistency() {
+        let t = "[workspace.package]\nversion = \"0.2.0\"\n";
+        let fp = "pl.foxfactory.Tailbox.desktop pl.foxfactory.Tailbox.metainfo.xml \
+                  pl.foxfactory.Tailbox.svg cargo-sources.json";
+        assert!(check_consistency(t, META, fp).is_empty());
+        let old = "[workspace.package]\nversion = \"0.3.0\"\n";
+        assert_eq!(check_consistency(old, META, fp).len(), 1);
+        assert_eq!(check_consistency(t, "<c/>", fp).len(), 1);
+        assert_eq!(check_consistency("", META, "").len(), 5);
+    }
+}
