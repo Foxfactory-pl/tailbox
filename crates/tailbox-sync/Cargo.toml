@@ -8,7 +8,28 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# In-memory fakes for this crate's own ports (connector, IDLE session, outbox).
+test-fakes = ["tailbox-core/test-fakes"]
+
 [dependencies]
+tailbox-core.workspace = true
+tailbox-mime.workspace = true
+tokio.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+async-imap.workspace = true
+futures-util.workspace = true
+tokio-rustls.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+lettre = { workspace = true, features = ["ring", "rustls-platform-verifier"] }
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tailbox-core = { workspace = true, features = ["test-fakes"] }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true
