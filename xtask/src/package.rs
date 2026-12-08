@@ -40,7 +40,7 @@ pub(crate) fn check_consistency(
     for needle in [
         "pl.foxfactory.Tailbox.desktop",
         "pl.foxfactory.Tailbox.metainfo.xml",
-        "pl.foxfactory.Tailbox.svg",
+        "pl.foxfactory.Tailbox.png",
         "cargo-sources.json",
     ] {
         if !flatpak.contains(needle) {
@@ -75,7 +75,7 @@ mod tests {
     fn consistency() {
         let t = "[workspace.package]\nversion = \"0.2.0\"\n";
         let fp = "pl.foxfactory.Tailbox.desktop pl.foxfactory.Tailbox.metainfo.xml \
-                  pl.foxfactory.Tailbox.svg cargo-sources.json";
+                  pl.foxfactory.Tailbox.png cargo-sources.json";
         assert_eq!(check_consistency(t, META, fp), Vec::<String>::new());
         let old = "[workspace.package]\nversion = \"0.3.0\"\n";
         assert_eq!(check_consistency(old, META, fp).len(), 1);

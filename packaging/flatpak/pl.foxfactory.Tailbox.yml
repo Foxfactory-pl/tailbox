@@ -45,7 +45,7 @@ modules:
       - install -Dm755 target/release/tailbox -t /app/bin
       - install -Dm644 data/pl.foxfactory.Tailbox.desktop -t /app/share/applications
       - install -Dm644 data/pl.foxfactory.Tailbox.metainfo.xml -t /app/share/metainfo
-      - install -Dm644 data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg -t /app/share/icons/hicolor/scalable/apps
+      - for s in 16 24 32 48 64 128 256 512; do install -Dm644 data/icons/hicolor/${s}x${s}/apps/pl.foxfactory.Tailbox.png -t /app/share/icons/hicolor/${s}x${s}/apps; done
       - install -Dm644 data/icons/hicolor/symbolic/apps/pl.foxfactory.Tailbox-symbolic.svg -t /app/share/icons/hicolor/symbolic/apps
     sources:
       - type: dir

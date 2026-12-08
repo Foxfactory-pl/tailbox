@@ -166,7 +166,7 @@ Only TLS and STARTTLS endpoints are accepted from autoconfig files; plaintext is
 ## MIME and rendering (tailbox-mime)
 
 - Text view by default: prefer `text/plain`, else `html2text`. Quoted replies collapsed, signatures dimmed.
-- Optional WebKit view (`webkit` Cargo feature plus `webkit_view` setting): `ammonia`-sanitized HTML, JavaScript off, no remote loads unless allowed, links open externally; the widget is dropped after 60 s unused.
+- Optional WebKit view (always built; shown with the `webkit_view` setting): `ammonia`-sanitized HTML, JavaScript off, no remote loads unless allowed, links open externally; the widget is dropped after 60 s unused.
 - Remote images blocked by default with a per-sender allow-list. Compose is plain text with `format=flowed`.
 
 ## UI and motion (tailbox)
@@ -329,7 +329,7 @@ after connecting runs before body fetches are served.
 - **`vm::prefs`** is the whole model of the preferences dialog: which pages, sections and `ToggleRow`s exist, which switch maps to which `FeatureFlags` field, which rows are unavailable (and why), and `apply_toggle`. `ui/widgets/prefs.rs` only renders it and dispatches `Action::SetFeatures`; the reducer already persists flags through `Effect::PersistSettings`. After every flip the dialog re-reads the flags and re-syncs all rows, so dependent rows (remote images follow the HTML view) stay right. The dialog lives under `ui/widgets/` (not `ui/prefs/`) so that it is covered by the same GTK-glue coverage exclusion as the other widgets.
 - **Non-flag preferences** (color scheme, animations, cache size) go through the `PrefsStore` port (`prefs_store.rs`): `ConfigStore` in the live app, `MemoryPrefs` in demo mode. They live in `Ctx`, are applied at startup (`prefs::apply_ui`) and when changed.
 - **Hidden means hidden.** Features read their flag in the view-models (`vm::list` for stars, `vm::reader` for priority and HTML, `vm::shortcuts` for single keys) so a widget can only render what the VM gives it. Threading, read receipts, HTML compose and signatures have no implementation yet: their rows are shown disabled ("Not available yet") and `apply_toggle` ignores them.
-- **HTML view.** `vm::reader` produces `MessageVm::html` (sanitized with `tailbox_mime::sanitize_html`, remote images removed unless allowed) only when `webkit_view` is on. `ui/widgets/html_view.rs` exists only with `--features webkit` and creates the `WebKitWebView` when such a message is shown; the next message replaces the reader content, which drops the view and its web process (stricter than the 60 s of DESIGN §2.7). Without the feature the same message falls back to the plain-text blocks and the prefs row says so.
+- **HTML view.** `vm::reader` produces `MessageVm::html` (sanitized with `tailbox_mime::sanitize_html`, remote images removed unless allowed) only when `webkit_view` is on. `ui/widgets/html_view.rs` creates the `WebKitWebView` when such a message is shown; the next message replaces the reader content, which drops the view and its web process (stricter than the 60 s of DESIGN §2.7).
 - **Packaging** is data plus tooling: `[package.metadata.deb]` in `crates/tailbox/Cargo.toml`, files in `data/`, the Flatpak manifest in `packaging/flatpak`, container scripts in `packaging/docker`. `xtask/src/package.rs` holds the pure consistency checks.
 
 ## M6: search UI and notifications

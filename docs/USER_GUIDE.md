@@ -157,13 +157,13 @@ Open **Preferences** from the main menu (☰) or with `Ctrl+,`. Changes apply at
 | Reading | Stars, message priority, conversation threading; HTML mail: the rich HTML view and remote images |
 | Advanced | Desktop notifications, single-key shortcuts, read receipts, HTML compose, signatures, and the message cache size |
 
-Optional features are **off** until you switch them on (only desktop notifications and the folder tree start on). A switch that is greyed out explains why: *Not available yet* means the feature is not implemented in this version, *needs the webkit feature* means this build has no rich HTML view, and *Load remote images* waits for the rich HTML view. Turning on **Message priority** shows "High priority" or "Low priority" above the subject of such messages. **Single-key shortcuts** enables `j k e # ! u /` (see Keyboard shortcuts).
+Optional features are **off** until you switch them on (only desktop notifications and the folder tree start on). A switch that is greyed out explains why: *Not available yet* means the feature is not implemented in this version, and *Load remote images* waits for the rich HTML view. Turning on **Message priority** shows "High priority" or "Low priority" above the subject of such messages. **Single-key shortcuts** enables `j k e # ! u /` (see Keyboard shortcuts).
 
 The message cache size and the notification switch's effect on the background connection apply after restarting Tailbox; everything else applies immediately. `--color-scheme light|dark` on the command line overrides the saved color scheme for that run.
 
 ### Rich HTML view
 
-Mail is shown as plain text by default. Packages built with the `webkit` feature add **Reading → Rich HTML view**. When it is on and a message has an HTML part, that part is cleaned first (scripts, styles, forms and trackers are removed) and shown in a sandboxed WebKit view: JavaScript is off, nothing is stored on disk, links open in your default browser, and remote images are blocked unless you also turn on **Load remote images**. The view exists only while such a message is open, so it costs no memory otherwise (about 100 MB while open).
+Mail is shown as plain text by default. **Reading → Rich HTML view** switches to rendered HTML. When it is on and a message has an HTML part, that part is cleaned first (scripts, styles, forms and trackers are removed) and shown in a sandboxed WebKit view: JavaScript is off, nothing is stored on disk, links open in your default browser, and remote images are blocked unless you also turn on **Load remote images**. The view exists only while such a message is open, so it costs no memory otherwise (about 100 MB while open).
 
 ## Optional features
 
@@ -176,7 +176,7 @@ All optional features are switches in **Preferences** (see above). Only desktop 
 | Single-key shortcuts (`j k e # ! u /`) | off | available |
 | Star / flag | off | available |
 | Message priority | off | available |
-| Rich HTML view (sanitized WebKit) | off | builds with the `webkit` feature only; about 100 MB extra RAM while an HTML message is open |
+| Rich HTML view (sanitized WebKit) | off | about 100 MB extra RAM while an HTML message is open |
 | Load remote images | off | needs the rich HTML view |
 | Conversation threading | off | planned |
 | Read-receipt requests | off | planned |

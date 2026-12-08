@@ -5,7 +5,7 @@ Run from the repository root in a local terminal:  python3 docs/readme/render.py
 Regenerate the screenshots first (see README.md) if the UI changed.
 """
 import pathlib
-import subprocess
+import shutil
 
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -71,12 +71,8 @@ def cards():
 
 
 def icon():
-    svg = ROOT / "data" / "icons" / "hicolor" / "scalable" / "apps" / "pl.foxfactory.Tailbox.svg"
-    png = OUT / "icon.png"
-    try:
-        subprocess.run(["rsvg-convert", "-w", "256", "-h", "256", str(svg), "-o", str(png)], check=True)
-    except FileNotFoundError:
-        subprocess.run(["magick", "-background", "none", "-density", "384", str(svg), "-resize", "256x256", str(png)], check=True)
+    src = ROOT / "data" / "icons" / "hicolor" / "256x256" / "apps" / "pl.foxfactory.Tailbox.png"
+    shutil.copyfile(src, OUT / "icon.png")
 
 
 if __name__ == "__main__":

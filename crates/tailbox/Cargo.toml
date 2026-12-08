@@ -31,14 +31,9 @@ tokio.workspace = true
 async-channel.workspace = true
 async-trait.workspace = true
 thiserror.workspace = true
-# M7 prefs/packaging: optional HTML view (needs libwebkitgtk-6.0-dev)
-webkit6 = { workspace = true, optional = true }
-
-[features]
-default = []
-# Sanitized WebKit view for HTML mail (DESIGN.md 2.7). Off by default; also needs the runtime
-# setting `features.webkit_view`.
-webkit = ["dep:webkit6"]
+# Sanitized HTML view (DESIGN.md 2.7), always built; shown only with the runtime setting
+# `features.webkit_view`. Build needs libwebkitgtk-6.0-dev.
+webkit6.workspace = true
 
 [dev-dependencies]
 tailbox-core = { workspace = true, features = ["test-fakes"] }
@@ -67,13 +62,20 @@ It supports several accounts, a unified inbox, full-text search, OAuth2 sign-in 
 for Gmail and Outlook, and keeps passwords in the system keyring."""
 section = "mail"
 priority = "optional"
-depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), gnome-keyring | kwalletmanager | keepassxc"
+depends = "$auto, libgtk-4-1 (>= 4.14), libadwaita-1-0 (>= 1.5), libwebkitgtk-6.0-4, gnome-keyring | kwalletmanager | keepassxc"
 recommends = "xdg-desktop-portal, ca-certificates"
 assets = [
     ["target/release/tailbox", "usr/bin/", "755"],
     ["../../data/pl.foxfactory.Tailbox.desktop", "usr/share/applications/", "644"],
     ["../../data/pl.foxfactory.Tailbox.metainfo.xml", "usr/share/metainfo/", "644"],
-    ["../../data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../../data/icons/hicolor/16x16/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/16x16/apps/", "644"],
+    ["../../data/icons/hicolor/24x24/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/24x24/apps/", "644"],
+    ["../../data/icons/hicolor/32x32/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/32x32/apps/", "644"],
+    ["../../data/icons/hicolor/48x48/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/48x48/apps/", "644"],
+    ["../../data/icons/hicolor/64x64/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/64x64/apps/", "644"],
+    ["../../data/icons/hicolor/128x128/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/128x128/apps/", "644"],
+    ["../../data/icons/hicolor/256x256/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["../../data/icons/hicolor/512x512/apps/pl.foxfactory.Tailbox.png", "usr/share/icons/hicolor/512x512/apps/", "644"],
     ["../../data/icons/hicolor/symbolic/apps/pl.foxfactory.Tailbox-symbolic.svg", "usr/share/icons/hicolor/symbolic/apps/", "644"],
     ["../../README.md", "usr/share/doc/tailbox/README.md", "644"],
 ]

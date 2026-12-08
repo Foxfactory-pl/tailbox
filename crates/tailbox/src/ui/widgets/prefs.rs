@@ -16,8 +16,8 @@ use std::rc::Rc;
 use tailbox_core::Action;
 use tailbox_core::config::{ColorScheme, UiConfig};
 
-/// Whether this binary can show the `WebKit` HTML view.
-pub const WEBKIT_BUILT: bool = cfg!(feature = "webkit");
+/// Whether this binary can show the `WebKit` HTML view (always, since it is a hard dependency).
+pub const WEBKIT_BUILT: bool = true;
 
 /// Apply the saved appearance: the colour scheme (unless `--color-scheme` forced one) and
 /// whether animations run.

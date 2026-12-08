@@ -23,9 +23,6 @@ jobs:
           tool: cargo-nextest,cargo-llvm-cov,cargo-deny,typos-cli,cargo-deb
       - name: cargo xtask ci
         run: cargo xtask ci
-      # M7: the optional WebKit HTML view must keep compiling (apt: libwebkitgtk-6.0-dev).
-      - name: clippy with the webkit feature
-        run: cargo clippy -p tailbox --all-targets --features webkit -- -D warnings
       - name: AppStream and desktop file validation
         run: cargo xtask package-check
       # Built on 24.04 so it also installs there; see docs/PACKAGING.md.

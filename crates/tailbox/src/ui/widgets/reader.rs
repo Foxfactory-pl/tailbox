@@ -133,17 +133,11 @@ pub(super) fn fill(container: &gtk::Box, m: &MessageVm) {
     }
 }
 
-/// The sanitized HTML view, when this build has one and the message has HTML to show.
-#[cfg(feature = "webkit")]
+/// The sanitized HTML view, when the message has HTML to show.
 fn html_body(m: &MessageVm) -> Option<gtk::Widget> {
     m.html
         .as_deref()
         .map(|h| super::html_view::new(h, m.remote_images))
-}
-
-#[cfg(not(feature = "webkit"))]
-fn html_body(_: &MessageVm) -> Option<gtk::Widget> {
-    None
 }
 
 fn text_blocks(container: &gtk::Box, m: &MessageVm) {

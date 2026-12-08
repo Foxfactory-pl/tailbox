@@ -14,4 +14,8 @@
     <file alias="tailbox-junk-symbolic.svg">icons/ui/tailbox-junk-symbolic.svg</file>
     <file alias="tailbox-attachment-symbolic.svg">icons/ui/tailbox-attachment-symbolic.svg</file>
   </gresource>
+  <!-- The app icon, so a run from the build tree (not installed) still has a window icon. -->
+  <gresource prefix="/pl/foxfactory/Tailbox/icons/128x128/apps">
+    <file alias="pl.foxfactory.Tailbox.png">icons/hicolor/128x128/apps/pl.foxfactory.Tailbox.png</file>
+  </gresource>
 </gresources>

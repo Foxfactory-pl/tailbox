@@ -9,7 +9,7 @@ Tailbox ships as a `.deb` (primary, Ubuntu 24.04 and newer) and a Flatpak manife
 | `crates/tailbox/Cargo.toml` `[package.metadata.deb]` | cargo-deb: assets, `Depends`, `Recommends` |
 | `data/pl.foxfactory.Tailbox.desktop` | desktop entry (validated with `desktop-file-validate`) |
 | `data/pl.foxfactory.Tailbox.metainfo.xml` | AppStream (validated with `appstreamcli validate --no-net`); screenshots point at `docs/screenshots/` on the `main` branch of the GitHub repository |
-| `data/icons/hicolor/scalable/apps/pl.foxfactory.Tailbox.svg` | application icon (placeholder artwork) |
+| `data/icons/hicolor/<N>x<N>/apps/pl.foxfactory.Tailbox.png` | application icon, 16 to 512 px, rendered from `data/icons/tailbox-icon-source.png` by `data/icons/render-app-icon.sh` |
 | `packaging/flatpak/` | Flatpak manifest and `generate-sources.sh` |
 | `packaging/docker/build-deb.sh`, `test-install.sh` | build on Ubuntu 24.04, install-test on a clean image |
 | `xtask/src/package.rs` | pure consistency checks (metainfo release = workspace version, manifest mentions the installed files) |
@@ -46,7 +46,7 @@ Numbers are from containers under Xvfb with software rendering while the host wa
 
 ## HTML view build
 
-The optional WebKit view needs the `webkit` cargo feature: `sudo apt install libwebkitgtk-6.0-dev`, then `cargo build --release -p tailbox --features webkit`. The `.deb` above is built **without** it (the default); a webkit build adds `libwebkitgtk-6.0-4` to `Depends` and has not been packaged yet. CI runs clippy with the feature on.
+Every build includes the WebKit HTML view (it stays off until the user enables it in Preferences). Building needs `libwebkitgtk-6.0-dev`; the `.deb` depends on `libwebkitgtk-6.0-4`, and the Flatpak gets WebKitGTK from the GNOME runtime.
 
 ## Flatpak
 

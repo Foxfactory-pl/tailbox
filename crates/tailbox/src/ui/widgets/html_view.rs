@@ -1,4 +1,4 @@
-//! The optional sanitized HTML view (`--features webkit`, setting `webkit_view`).
+//! The sanitized HTML view, shown when the `webkit_view` setting is on.
 //!
 //! The view is created only when a message with HTML is opened and the setting is on, and it is
 //! dropped (with its web process) as soon as another message replaces it. Safety rules

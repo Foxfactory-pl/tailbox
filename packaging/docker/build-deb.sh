@@ -19,7 +19,7 @@ docker run --rm \
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y --no-install-recommends build-essential pkg-config ca-certificates curl \
-      libgtk-4-dev libadwaita-1-dev blueprint-compiler dpkg-dev
+      libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev blueprint-compiler dpkg-dev
     tc=$(ls /root/.rustup/toolchains | head -n1)
     export PATH=/root/.rustup/toolchains/$tc/bin:/root/.cargo-bin:$PATH
     cargo install cargo-deb --locked --root /root/.cargo-install

@@ -91,7 +91,7 @@ Compose, reply, reply-all and forward, with attachments, CC/BCC on demand and dr
 | Optional feature (off by default) | State in 0.1 |
 |---|---|
 | Single-key shortcuts (`j k e # ! u /`), star / flag, message priority | available |
-| Rich HTML view (sanitized WebKit), load remote images | in builds with the `webkit` feature |
+| Rich HTML view (sanitized WebKit), load remote images | off by default |
 | Conversation threading, read receipts, HTML compose, signatures | planned |
 
 Desktop notifications and the folder tree are on by default.
@@ -143,7 +143,7 @@ cargo run -p tailbox              # real accounts
 cargo run -p tailbox -- --demo    # fake accounts, no network
 ```
 
-For the optional rich HTML view, also `sudo apt install libwebkitgtk-6.0-dev` and add `--features webkit`.
+The rich HTML view is always built, so also `sudo apt install libwebkitgtk-6.0-dev`.
 
 To build the `.deb` (needs Docker), run this; the result lands in `target/debian-ubuntu24.04/`:
 

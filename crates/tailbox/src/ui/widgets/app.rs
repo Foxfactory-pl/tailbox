@@ -249,6 +249,8 @@ fn load_css() {
     if let Some(display) = gdk::Display::default() {
         gtk::IconTheme::for_display(&display).add_resource_path("/pl/foxfactory/Tailbox/icons");
     }
+    // X11 window managers and some docks read the window's own icon rather than the desktop file.
+    gtk::Window::set_default_icon_name(APP_ID);
     if let Some(display) = gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,
