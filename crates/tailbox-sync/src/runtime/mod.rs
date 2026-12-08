@@ -429,6 +429,12 @@ impl Dispatcher {
                     }),
                 }
             }
+            Effect::SaveDraft { account, draft } => match self.actor(&account) {
+                Some(h) => {
+                    h.send(ActorCommand::SaveDraft(draft));
+                }
+                None => tracing::warn!(%account, "draft for an unknown account dropped"),
+            },
             Effect::RunSearch { query, text } => {
                 let index = Arc::clone(&self.deps.index);
                 let events = self.events.clone();

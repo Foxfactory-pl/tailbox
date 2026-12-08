@@ -36,7 +36,7 @@ pub mod quote;
 pub mod sanitize;
 pub mod text;
 
-pub use build::{build_message, envelope_recipients, forward_draft, reply_draft};
+pub use build::{build_draft_message, build_message, envelope_recipients, forward_draft, reply_draft};
 pub use error::MimeError;
 pub use parse::{
     IndexText, index_text, normalize_subject, parse_message, sanitize_filename, summarize,

@@ -594,7 +594,10 @@ impl Backend for DemoBackend {
             }
             Effect::Send { id, .. } => i.emit(Action::SendFinished(id)),
             Effect::RunSearch { text, .. } => i.emit(Action::SearchResults { text, ids: vec![] }),
-            Effect::Notify(_) | Effect::PersistSettings(_) | Effect::ShowError(_) => {}
+            Effect::Notify(_)
+            | Effect::PersistSettings(_)
+            | Effect::ShowError(_)
+            | Effect::SaveDraft { .. } => {}
         }
     }
 
@@ -890,6 +893,11 @@ mod tests {
             drain(&b)[0],
             BackendEvent::Action(Action::SendFinished(_))
         ));
+        b.send(Effect::SaveDraft {
+            account: AccountId::new("personal"),
+            draft: Box::default(),
+        });
+        assert!(drain(&b).is_empty());
     }
 
     fn block_on<T>(f: impl std::future::Future<Output = T>) -> T {

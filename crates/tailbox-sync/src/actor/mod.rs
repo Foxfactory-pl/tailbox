@@ -135,6 +135,8 @@ pub enum ActorCommand {
         /// The message.
         draft: Box<Draft>,
     },
+    /// `Effect::SaveDraft`: `APPEND` the unfinished message to the Drafts folder.
+    SaveDraft(Box<Draft>),
     /// Stop the actor (and its IDLE task).
     Shutdown,
 }
@@ -585,6 +587,7 @@ impl AccountActor {
                     tracing::warn!(error = %e, "could not persist outgoing message");
                 }
             }
+            ActorCommand::SaveDraft(draft) => self.save_draft(*draft).await,
             ActorCommand::Shutdown => return false,
         }
         true
@@ -650,6 +653,46 @@ impl AccountActor {
         self.outbox
             .run_due(self.smtp.as_ref(), Some(imap), Some(&s.caps))
             .await;
+        self.check_fault();
+    }
+
+    /// `APPEND` an unfinished message to the Drafts folder with `\\Draft` (and `\\Seen`).
+    /// Fire and forget: without a session, a Drafts folder or when the server refuses, the
+    /// problem is logged and nothing is retried (the app keeps its local copy).
+    async fn save_draft(&mut self, draft: Draft) {
+        let Some(imap) = self.session.as_ref().map(|s| Arc::clone(&s.imap)) else {
+            tracing::warn!(account = %self.ctx.account.id, "offline: draft not saved to Drafts");
+            return;
+        };
+        let repo = self.ctx.repo.clone();
+        let account = self.ctx.account.id.clone();
+        let Ok(mailboxes) = blocking(move || repo.mailboxes(&account)).await else {
+            tracing::warn!("could not look up the Drafts folder");
+            return;
+        };
+        let Some(path) = crate::ops::role_path(&self.ctx.account, &mailboxes, MailboxRole::Drafts)
+        else {
+            tracing::warn!(account = %self.ctx.account.id, "no Drafts folder: draft not saved");
+            return;
+        };
+        let now = self.now();
+        let domain = draft
+            .from
+            .email
+            .rsplit_once('@')
+            .map_or("localhost", |(_, d)| d);
+        let unique = format!("draft.{}.{}", self.ctx.account.id, now.as_millis());
+        let raw = match tailbox_mime::build_draft_message(&draft, domain, now, &unique) {
+            Ok(raw) => raw,
+            Err(e) => {
+                tracing::warn!(error = %e, "draft cannot be built");
+                return;
+            }
+        };
+        let flags = tailbox_core::Flags::SEEN | tailbox_core::Flags::DRAFT;
+        if let Err(e) = imap.append(&path, flags, &raw).await {
+            tracing::warn!(error = %e, "APPEND to Drafts failed");
+        }
         self.check_fault();
     }
 

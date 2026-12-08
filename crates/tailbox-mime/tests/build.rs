@@ -5,7 +5,7 @@ use tailbox_core::{Address, Draft, DraftAttachment, ParsedMessage, Priority, Tim
 use tailbox_mime::build::{FLOWED_WIDTH, MAX_REFERENCES, flow_text};
 use tailbox_mime::text::unflow;
 use tailbox_mime::{
-    MimeError, build_message, envelope_recipients, forward_draft, parse_message, reply_draft,
+    MimeError, build_draft_message, build_message, envelope_recipients, forward_draft, parse_message, reply_draft,
 };
 
 const DATE: Timestamp = Timestamp::from_secs(1_700_000_000);
@@ -502,4 +502,17 @@ fn forward_subject_and_optional_lines() {
         d.body,
         "\n\n---------- Forwarded message ----------\nSubject: \n\nt\n"
     );
+}
+
+#[test]
+fn draft_message_may_have_no_recipients_but_not_bad_addresses() {
+    let mut d = draft();
+    d.to.clear();
+    assert!(build_message(&d, "example.com", DATE, "u1").is_err());
+    let raw = build_draft_message(&d, "example.com", DATE, "u1").unwrap();
+    let parsed = parse_message(&raw).unwrap();
+    assert_eq!(parsed.subject, "Hello");
+    assert!(parsed.to.is_empty());
+    d.to = vec![Address::new("not an address")];
+    assert!(build_draft_message(&d, "example.com", DATE, "u1").is_err());
 }

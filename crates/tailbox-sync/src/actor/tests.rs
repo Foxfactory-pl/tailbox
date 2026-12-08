@@ -694,3 +694,53 @@ async fn connection_lost_while_indexing_reconnects() {
     h.send(ActorCommand::Shutdown);
     task.await.unwrap();
 }
+
+fn draft_for_save() -> Draft {
+    Draft {
+        from: Address::new("acc@example.com"),
+        subject: "Unfinished".into(),
+        body: "half a thought".into(),
+        ..Draft::default()
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn save_draft_appends_to_drafts_with_the_draft_flag() {
+    let env = TestEnv::new();
+    let (h, task, mut ev) = spawn(&env);
+    ev.wait_for("synced", |a| is_synced(a, "INBOX")).await;
+    ev.settle(ms(100)).await;
+    h.send(ActorCommand::SaveDraft(Box::new(draft_for_save())));
+    ev.settle(ms(100)).await;
+    assert_eq!(cmds(&env, "APPEND"), vec!["APPEND Drafts \\Seen \\Draft"]);
+    let raw = env.imap.raw_of("Drafts", 1).expect("stored");
+    let text = String::from_utf8_lossy(&raw);
+    assert!(text.contains("Subject: Unfinished"), "{text}");
+    h.send(ActorCommand::Shutdown);
+    task.await.unwrap();
+}
+
+#[tokio::test(start_paused = true)]
+async fn save_draft_is_dropped_offline_or_when_the_server_refuses() {
+    let env = TestEnv::new();
+    let (h, task, mut ev) = spawn(&env);
+    ev.wait_for("synced", |a| is_synced(a, "INBOX")).await;
+    ev.settle(ms(100)).await;
+    // The server refuses: logged, no retry, the actor keeps running.
+    env.imap.fail_next(PortError::Permanent("no".into()));
+    h.send(ActorCommand::SaveDraft(Box::new(draft_for_save())));
+    ev.settle(ms(100)).await;
+    assert!(env.imap.raw_of("Drafts", 1).is_none());
+    // A draft that cannot be built (bad sender) is dropped before the server sees it.
+    let mut bad = draft_for_save();
+    bad.from = Address::new("nonsense");
+    h.send(ActorCommand::SaveDraft(Box::new(bad)));
+    ev.settle(ms(100)).await;
+    assert!(env.imap.raw_of("Drafts", 1).is_none());
+    // The next one goes through.
+    h.send(ActorCommand::SaveDraft(Box::new(draft_for_save())));
+    ev.settle(ms(100)).await;
+    assert!(env.imap.raw_of("Drafts", 1).is_some());
+    h.send(ActorCommand::Shutdown);
+    task.await.unwrap();
+}

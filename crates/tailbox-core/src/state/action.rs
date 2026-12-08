@@ -171,6 +171,14 @@ pub enum Effect {
         /// The message.
         draft: Box<Draft>,
     },
+    /// Save an unfinished message to the account's Drafts folder (IMAP `APPEND` with `\\Draft`).
+    /// Fire and forget: nothing is answered, a failure is only logged.
+    SaveDraft {
+        /// Account whose Drafts folder receives the message.
+        account: AccountId,
+        /// The message as far as it is written.
+        draft: Box<Draft>,
+    },
     /// Run a search; answer with `SearchResults` or `SearchFailed` carrying the same `text`.
     RunSearch {
         /// Parsed query.

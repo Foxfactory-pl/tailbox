@@ -470,6 +470,25 @@ async fn send_online_delivers_and_appends_to_sent() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn save_draft_goes_to_the_accounts_drafts_folder() {
+    let env = TestEnv::new();
+    let mut h = Harness::start(env);
+    h.online().await;
+    // An unknown account is dropped without a trace on the wire.
+    h.apply(Effect::SaveDraft {
+        account: AccountId::new("nobody"),
+        draft: draft("acc@example.com"),
+    });
+    h.apply(Effect::SaveDraft {
+        account: AccountId::new("acc"),
+        draft: draft("acc@example.com"),
+    });
+    h.ev.settle(ms(200)).await;
+    assert_eq!(cmds(&h.env, "APPEND"), ["APPEND Drafts \\Seen \\Draft"]);
+    h.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn send_offline_is_replayed_after_reconnect() {
     let env = TestEnv::new();
     env.connector.probe().set_offline(true);

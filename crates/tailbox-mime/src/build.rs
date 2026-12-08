@@ -65,7 +65,41 @@ pub fn build_message(
     date: Timestamp,
     unique: &str,
 ) -> Result<Vec<u8>, MimeError> {
-    validate(draft, message_id_domain)?;
+    validate(draft, message_id_domain, true)?;
+    build_validated(draft, message_id_domain, date, unique)
+}
+
+/// Like [`build_message`] but for a message that is saved, not sent: it may have no
+/// recipients yet (an unfinished draft). Addresses that are present must still be plain
+/// `local@domain`.
+///
+/// ```
+/// use tailbox_core::{Address, Draft, Timestamp};
+/// use tailbox_mime::{build_draft_message, parse_message};
+/// let draft = Draft {
+///     from: Address::new("ann@example.com"),
+///     subject: "Later".into(),
+///     ..Draft::default()
+/// };
+/// let bytes = build_draft_message(&draft, "example.com", Timestamp::from_secs(0), "d1").unwrap();
+/// assert_eq!(parse_message(&bytes).unwrap().subject, "Later");
+/// ```
+pub fn build_draft_message(
+    draft: &Draft,
+    message_id_domain: &str,
+    date: Timestamp,
+    unique: &str,
+) -> Result<Vec<u8>, MimeError> {
+    validate(draft, message_id_domain, false)?;
+    build_validated(draft, message_id_domain, date, unique)
+}
+
+fn build_validated(
+    draft: &Draft,
+    message_id_domain: &str,
+    date: Timestamp,
+    unique: &str,
+) -> Result<Vec<u8>, MimeError> {
     let token = id_token(unique);
     let seed = fnv1a(unique.as_bytes());
 
@@ -354,7 +388,7 @@ fn builder_list(list: &[Address]) -> BAddress<'static> {
     BAddress::new_list(list.iter().map(to_builder).collect())
 }
 
-fn validate(draft: &Draft, domain: &str) -> Result<(), MimeError> {
+fn validate(draft: &Draft, domain: &str, need_recipients: bool) -> Result<(), MimeError> {
     let bad = |what: &str| Err(MimeError::InvalidDraft(what.to_owned()));
     if domain.is_empty()
         || !domain
@@ -365,7 +399,7 @@ fn validate(draft: &Draft, domain: &str) -> Result<(), MimeError> {
             "message-id domain must be non-empty and contain only letters, digits, '.' and '-'",
         );
     }
-    if draft.to.is_empty() && draft.cc.is_empty() && draft.bcc.is_empty() {
+    if need_recipients && draft.to.is_empty() && draft.cc.is_empty() && draft.bcc.is_empty() {
         return bad("no recipients");
     }
     for a in std::iter::once(&draft.from)
