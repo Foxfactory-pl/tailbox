@@ -1,9 +1,17 @@
 //! The main window: three panes bound to view-models.
+//!
+//! Submodules: `actions` (message actions, undo, shortcuts, context menu, compose hook),
+//! `motion` (frame clock, visuals, touchpad swipe) and `row_frame` (the animated row wrapper).
 
-use super::message_row::MessageRow;
+mod actions;
+mod motion;
+mod row_frame;
+
 use super::{Ctx, local_utc_offset, reader, sidebar};
 use crate::Snapshot;
-use crate::vm::diff::diff;
+use crate::vm::actions::{available, selection_targets};
+use crate::vm::list_motion::ListMotion;
+use crate::vm::toasts::{toast_sync, toast_vms};
 use crate::vm::{
     EmptyKind, ListVm, ReaderVm, RowVm, SidebarVm, TimeCtx, list_vm, neighbour, reader_vm,
     sidebar_vm,
@@ -13,6 +21,7 @@ use gtk4::subclass::prelude::*;
 use gtk4::{self as gtk, gdk, gio, glib};
 use libadwaita as adw;
 use libadwaita::subclass::prelude::*;
+use row_frame::RowFrame;
 use std::cell::{OnceCell, RefCell};
 use std::collections::BTreeMap;
 use tailbox_core::state::ToastId;
@@ -54,6 +63,24 @@ mod imp {
         pub reader_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub reader_scroller: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub reader_archive: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_delete: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_spam: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_not_spam: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_mark_read: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_mark_unread: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_reply: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_reply_all: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub reader_forward: TemplateChild<gtk::Button>,
 
         pub ctx: OnceCell<Ctx>,
         pub store: OnceCell<gio::ListStore>,
@@ -64,6 +91,13 @@ mod imp {
         pub toasts: RefCell<BTreeMap<ToastId, adw::Toast>>,
         /// Set while the window itself dismisses a toast, so the signal is not read as a click.
         pub dismissing: std::cell::Cell<bool>,
+        /// Rows of the list model and their animations.
+        pub motion: RefCell<ListMotion>,
+        /// Row widgets created by the factory (to apply visuals each frame).
+        pub frames: RefCell<Vec<glib::WeakRef<RowFrame>>>,
+        /// Frame clock while rows animate (see `motion`).
+        pub motion_anim: RefCell<Option<adw::TimedAnimation>>,
+        pub motion_timeout: RefCell<Option<glib::SourceId>>,
     }
 
     #[glib::object_subclass]
@@ -104,6 +138,9 @@ impl Window {
         win.setup_list();
         win.setup_sidebar();
         win.setup_actions();
+        win.setup_mail_actions();
+        win.setup_shortcuts();
+        win.setup_motion();
         let weak = win.downgrade();
         ctx.dispatcher.subscribe(move |snap| {
             if let Some(w) = weak.upgrade() {
@@ -131,20 +168,47 @@ impl Window {
         let store = gio::ListStore::new::<glib::BoxedAnyObject>();
         let _ = imp.store.set(store.clone());
         let factory = gtk::SignalListItemFactory::new();
-        factory.connect_setup(|_, item| {
-            if let Some(item) = item.downcast_ref::<gtk::ListItem>() {
-                item.set_child(Some(&MessageRow::new()));
-            }
-        });
-        factory.connect_bind(|_, item| {
-            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+        let weak = self.downgrade();
+        factory.connect_setup(move |_, item| {
+            let (Some(item), Some(win)) = (item.downcast_ref::<gtk::ListItem>(), weak.upgrade())
+            else {
                 return;
             };
-            if let (Some(row), Some(obj)) = (
-                item.child().and_downcast::<MessageRow>(),
+            let frame = RowFrame::new();
+            win.install_swipe(&frame);
+            win.install_row_menu(&frame);
+            win.imp().frames.borrow_mut().push(frame.downgrade());
+            item.set_child(Some(&frame));
+        });
+        let weak = self.downgrade();
+        factory.connect_bind(move |_, item| {
+            let (Some(item), Some(win)) = (item.downcast_ref::<gtk::ListItem>(), weak.upgrade())
+            else {
+                return;
+            };
+            if let (Some(frame), Some(obj)) = (
+                item.child().and_downcast::<RowFrame>(),
                 item.item().and_downcast::<glib::BoxedAnyObject>(),
             ) {
-                row.bind(&obj.borrow::<RowVm>());
+                let row = obj.borrow::<RowVm>();
+                frame.row().bind(&row);
+                frame.set_id(Some(row.id.clone()));
+                if let Ok(m) = win.imp().motion.try_borrow() {
+                    let now = win.ctx().clock.now();
+                    frame.set_visual(m.visual(&row.id, now));
+                    frame
+                        .row()
+                        .set_read_visual(m.read_visual(&row.id, row.unread, now));
+                }
+            }
+        });
+        factory.connect_unbind(|_, item| {
+            if let Some(frame) = item
+                .downcast_ref::<gtk::ListItem>()
+                .and_then(|i| i.child().and_downcast::<RowFrame>())
+            {
+                frame.set_id(None);
+                frame.set_visual(crate::motion::RowVisual::REST);
             }
         });
         imp.message_list.set_factory(Some(&factory));
@@ -160,8 +224,15 @@ impl Window {
                 .get()
                 .and_then(|s| s.item(pos))
                 .and_downcast::<glib::BoxedAnyObject>()
-                .map(|o| o.borrow::<RowVm>().id.clone());
-            win.dispatch(Action::SelectMessage(id));
+                .map(|o| o.borrow::<RowVm>().id.clone())
+                // A row that is animating out is no longer in the list.
+                .filter(|id| {
+                    win.ctx().dispatcher.with_snapshot(|s| {
+                        s.app.current_list().and_then(|l| l.position(id)).is_some()
+                    })
+                });
+            let Some(id) = id else { return };
+            win.dispatch(Action::SelectMessage(Some(id)));
             win.imp().inner_split.set_show_content(true);
         });
 
@@ -226,27 +297,24 @@ impl Window {
 
     // ---- intents ----------------------------------------------------------------------------
 
-    fn undo_latest(&self) {
-        let op = self
-            .ctx()
-            .dispatcher
-            .with_snapshot(|s| s.app.toasts.iter().rev().find_map(|t| t.op_id));
-        if let Some(op) = op {
-            self.dispatch(Action::Undo(op));
-        }
-    }
-
     fn select_neighbour(&self, delta: i32) {
         let target: Option<MessageId> =
             self.ctx().dispatcher.with_snapshot(|s| neighbour(s, delta));
         let Some(id) = target else { return };
-        let pos = self.ctx().dispatcher.with_snapshot(|s| {
-            s.app
-                .current_list()
-                .and_then(|l| l.position(&id))
-                .and_then(|p| u32::try_from(p).ok())
-        });
-        self.dispatch(Action::SelectMessage(Some(id)));
+        self.dispatch(Action::SelectMessage(Some(id.clone())));
+        self.scroll_to_id(&id);
+    }
+
+    /// Scroll the list so the row of `id` is visible (positions include rows animating out).
+    fn scroll_to_id(&self, id: &MessageId) {
+        let pos = self
+            .imp()
+            .motion
+            .borrow()
+            .shown()
+            .iter()
+            .position(|r| &r.id == id)
+            .and_then(|p| u32::try_from(p).ok());
         if let Some(pos) = pos {
             self.imp()
                 .message_list
@@ -281,8 +349,13 @@ impl Window {
             .set_visible_child_name(if has_accounts { "mail" } else { "welcome" });
 
         self.render_sidebar(&sidebar_vm(snap));
-        self.render_list(&list_vm(snap, time));
-        self.render_reader(&reader_vm(snap, time.utc_offset_secs));
+        self.render_list(snap, &list_vm(snap, time));
+        let reader = reader_vm(snap, time.utc_offset_secs);
+        self.update_mail_actions(
+            &available(snap, &selection_targets(snap)),
+            matches!(reader, ReaderVm::Message(_)),
+        );
+        self.render_reader(&reader);
         self.render_toasts(snap);
     }
 
@@ -298,25 +371,17 @@ impl Window {
             .set_text(vm.indexing.as_deref().unwrap_or_default());
     }
 
-    fn render_list(&self, vm: &ListVm) {
+    fn render_list(&self, snap: &Snapshot, vm: &ListVm) {
         let imp = self.imp();
+        let now = self.ctx().clock.now();
+        let splice = imp
+            .motion
+            .borrow_mut()
+            .update(&snap.app.selection.view, &vm.rows, now);
+        self.apply_splice(&splice);
+        self.apply_visuals(now);
+        self.ensure_motion();
         let mut last = imp.last_list.borrow_mut();
-        let old_rows: &[RowVm] = last.as_ref().map_or(&[], |l| l.rows.as_slice());
-        let splice = diff(old_rows, &vm.rows);
-        if !splice.is_noop() {
-            if let Some(store) = imp.store.get() {
-                let items: Vec<glib::BoxedAnyObject> = vm.rows[splice.insert.clone()]
-                    .iter()
-                    .cloned()
-                    .map(glib::BoxedAnyObject::new)
-                    .collect();
-                store.splice(
-                    u32::try_from(splice.remove.start).unwrap_or(0),
-                    u32::try_from(splice.remove.len()).unwrap_or(0),
-                    &items,
-                );
-            }
-        }
         if last.as_ref().map(|l| (&l.title, &l.subtitle)) != Some((&vm.title, &vm.subtitle)) {
             imp.list_title.set_title(&vm.title);
             imp.list_subtitle(&vm.subtitle);
@@ -368,30 +433,24 @@ impl Window {
         imp.last_reader.replace(Some(vm.clone()));
     }
 
+    /// Mirror the core toasts (`vm::toasts`): core decides when they expire (Tick), the window
+    /// shows them with no timeout of their own and reports closes as `DismissToast`.
     fn render_toasts(&self, snap: &Snapshot) {
         let imp = self.imp();
-        let mut shown = imp.toasts.borrow_mut();
-        // Remove toasts that left the state.
-        let gone: Vec<ToastId> = shown
-            .keys()
-            .filter(|id| !snap.app.toasts.iter().any(|t| &t.id == *id))
-            .copied()
-            .collect();
-        for id in gone {
-            if let Some(t) = shown.remove(&id) {
+        let shown_ids: Vec<ToastId> = imp.toasts.borrow().keys().copied().collect();
+        let sync = toast_sync(&shown_ids, &toast_vms(snap));
+        for id in sync.dismiss {
+            let toast = imp.toasts.borrow_mut().remove(&id);
+            if let Some(t) = toast {
                 imp.dismissing.set(true);
                 t.dismiss();
                 imp.dismissing.set(false);
             }
         }
-        // Add new ones.
-        for t in &snap.app.toasts {
-            if shown.contains_key(&t.id) {
-                continue;
-            }
-            let toast = adw::Toast::builder().title(&t.text).timeout(0).build();
-            if let Some(op) = t.op_id {
-                toast.set_button_label(Some("Undo"));
+        for t in sync.show {
+            let toast = adw::Toast::builder().title(&t.title).timeout(0).build();
+            if let (Some(op), Some(label)) = (t.undo, t.button_label()) {
+                toast.set_button_label(Some(label));
                 let weak = self.downgrade();
                 toast.connect_button_clicked(move |_| {
                     if let Some(w) = weak.upgrade() {
@@ -410,7 +469,7 @@ impl Window {
                 }
             });
             imp.toast_overlay.add_toast(toast.clone());
-            shown.insert(t.id, toast);
+            imp.toasts.borrow_mut().insert(t.id, toast);
         }
     }
 }

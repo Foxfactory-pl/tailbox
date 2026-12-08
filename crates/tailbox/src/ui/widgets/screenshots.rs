@@ -43,6 +43,16 @@ pub(super) async fn take(app: adw::Application, win: Window, ctx: Ctx, dir: Path
     settle(500).await;
     report(capture(&win, &dir.join(format!("main-{scheme}.png"))));
 
+    // Delete the open message: mid-slide with its undo toast, then undo while it springs back.
+    gtk::prelude::WidgetExt::activate_action(&win, "win.delete", None).ok();
+    settle(90).await;
+    report(capture(&win, &dir.join(format!("delete-{scheme}.png"))));
+    settle(600).await;
+    gtk::prelude::WidgetExt::activate_action(&win, "win.undo", None).ok();
+    settle(60).await;
+    report(capture(&win, &dir.join(format!("undo-{scheme}.png"))));
+    settle(700).await;
+
     let dialog = open_setup(&win, &ctx);
     settle(500).await;
     dialog.prefill("alex@fox.example");

@@ -287,7 +287,8 @@ fn install_actions(app: &adw::Application, win: &Window, ctx: &Ctx) {
     app.add_action(&about);
 
     app.set_accels_for_action("win.refresh", &["F5"]);
-    app.set_accels_for_action("win.undo", &["<Control>z"]);
+    // Ctrl+Z, Delete and the compose shortcuts go through `vm::shortcuts` (window key
+    // controller), so they do not fire while a text field or dialog has the keyboard.
     app.set_accels_for_action("win.select-next", &["<Alt>Down"]);
     app.set_accels_for_action("win.select-previous", &["<Alt>Up"]);
     app.set_accels_for_action("app.add-account", &["<Control><Shift>n"]);

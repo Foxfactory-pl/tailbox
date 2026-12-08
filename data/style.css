@@ -86,12 +86,11 @@ listview.message-list > row { padding: 0; background: none; }
 .message-row .sender  { font-weight: 500; }
 .message-row .subject { font-size: 0.95rem; }
 .message-row .preview { font-size: 0.85rem; }
-.message-row .unread-dot { color: @accent_color; opacity: 0; }
+.message-row .unread-dot { color: @accent_color; } /* opacity: set by the mark-read motion */
 .message-row .star { color: @warning_color; }
 
 .message-row.unread .sender,
 .message-row.unread .subject { font-weight: 700; }
-.message-row.unread .unread-dot { opacity: 1; }
 .message-row:not(.unread) .sender { font-weight: 500; }
 .message-row:not(.unread) .subject { opacity: 0.85; }
 

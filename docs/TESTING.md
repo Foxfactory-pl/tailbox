@@ -75,6 +75,11 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 - `cargo xtask bench-startup` builds the release binary and runs `tailbox --demo --bench-startup` five times (time to the first populated list and RSS). Results are recorded in `docs/perf/m4.md`.
 - Tests of GTK-free code that needs async use `tokio::runtime::Builder::new_current_thread()` or `#[tokio::test(flavor = "current_thread")]`; the demo backend is synchronous, so most tests need no runtime.
 
+## M5 specifics (actions and motion)
+
+- `vm::actions`, `vm::shortcuts`, `vm::toasts` and `vm::list_motion` are unit-tested against snapshots built with the real reducer; motion runs on explicit `Timestamp`s, so a test advances time by passing a later instant (no clock, no sleeps). Reduced motion is tested by building `ListMotion` with `MotionPrefs::REDUCED` (one tick finishes everything) and by switching prefs mid-animation.
+- The GTK side (`ui/widgets/window/`) is checked with `cargo xtask smoke`: the screenshot run deletes the open message, captures it mid-slide with its undo toast (`delete-light.png`), undoes and captures the spring back (`undo-light.png`).
+
 ## M1 specifics
 
 - `tailbox-mime`: corpus of synthetic `.eml` files in `crates/tailbox-mime/tests/corpus/` (a test fails below 30 files, and when a file is not listed). Snapshots are in `tests/snapshots/`; review changes with `cargo insta review`. Proptests use small case counts (16 to 32) to stay under 50 ms.

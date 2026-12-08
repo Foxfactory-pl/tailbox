@@ -1,9 +1,10 @@
 //! One row of the message list.
 
+use crate::motion::ReadVisual;
 use crate::vm::RowVm;
-use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
+use gtk4::{glib, pango};
 
 mod imp {
     use super::*;
@@ -28,6 +29,8 @@ mod imp {
         #[template_child]
         pub preview: TemplateChild<gtk4::Label>,
         pub color_class: std::cell::RefCell<Option<String>>,
+        pub unread: std::cell::Cell<bool>,
+        pub read_visual: std::cell::Cell<Option<ReadVisual>>,
     }
 
     #[glib::object_subclass]
@@ -73,6 +76,7 @@ impl MessageRow {
         imp.attachment.set_visible(row.has_attachment);
         imp.stripe.set_visible(true);
         set_class(self, "unread", row.unread);
+        imp.unread.set(row.unread);
         set_class(self, "selected", row.selected);
         set_class(self, "has-stripe", row.stripe.is_some());
         let mut current = imp.color_class.borrow_mut();
@@ -84,6 +88,29 @@ impl MessageRow {
             self.add_css_class(&class);
             *current = Some(class);
         }
+    }
+}
+
+impl MessageRow {
+    /// `unread` of the bound row.
+    pub fn is_unread(&self) -> bool {
+        self.imp().unread.get()
+    }
+
+    /// Unread dot (opacity, size) and subject weight, from the mark-read transition.
+    pub fn set_read_visual(&self, v: ReadVisual) {
+        let imp = self.imp();
+        if imp.read_visual.replace(Some(v)) == Some(v) {
+            return;
+        }
+        imp.unread_dot.set_opacity(v.dot_opacity);
+        imp.unread_dot
+            .set_pixel_size(((10.0 * v.dot_scale).round() as i32).max(1));
+        let attrs = pango::AttrList::new();
+        attrs.insert(pango::AttrInt::new_weight(pango::Weight::__Unknown(
+            v.weight,
+        )));
+        imp.subject.set_attributes(Some(&attrs));
     }
 }
 

@@ -235,6 +235,12 @@ Nothing in `src/` outside `main`/`ui::widgets::app` knows which backend runs. `u
 - **Login names**: core `Account` has no username, so a login that differs from the address is kept in `config.toml` under `[usernames]` (`<account id> = "<login>"`) and passed to `auth_provider`.
 - **Testing**: unit tests run `LiveBackend` over the sync crate's `TestEnv` fakes with a fake `Wiring`, `FakeServerProbe`, `FakeSecretStore` and an in-memory `ConfigFile`; `crates/tailbox/tests/it.rs` (`cargo xtask it`) drives it against Dovecot and GreenMail.
 
+### M5: actions, undo and motion in the window
+
+- **Decisions are pure.** `vm::actions::plan` turns a `MailAction` on some messages into `Nothing`, `Run(RunPlan)` or `Confirm(Confirmation, RunPlan)` (deleting inside Trash). It drops targets no longer in the list, checks `vm::actions::available` (also used for the context menu and the reader buttons) and picks the message to open after the open one leaves. `vm::shortcuts::intent` maps key presses to intents (single keys only with `FeatureFlags::single_key_shortcuts`, nothing while a text field or dialog has focus). `vm::toasts` derives toast titles and Undo buttons from core `toasts` and diffs them against the `AdwToast`s on screen; core `Tick` expires them.
+- **The list model lags the snapshot on purpose.** `vm::list_motion::ListMotion` owns the rows of the `gio::ListStore`: a row the snapshot dropped stays while `MotionSet` holds it (leaving, collapsing) and is removed on `MotionEvent::Removed`. It recognises undo/revert (a held or tombstoned row comes back), new mail (rows above the previous first row) and read flips, and returns `vm::diff::Splice`s for the store. The window calls `ListMotion::leave` before it dispatches the op.
+- **Glue** (`ui/widgets/window/`): `row_frame.rs` wraps each `MessageRow` and applies a `RowVisual` (translation/scale via the child's allocation transform, opacity and tint in `snapshot`, height collapse by measuring a fraction of the natural height); `motion.rs` reads `gtk-enable-animations` through `MotionPrefs::from_enable_animations`, runs an `AdwTimedAnimation` as frame clock up to the next model deadline (a timeout when the list is unmapped or motion is off), and feeds two-finger scrolls to the swipe model; `actions.rs` holds the `win.*` actions, the key controller, the row popover menu, the `AdwAlertDialog` and `Window::open_compose`.
+
 ## M2 implementation notes (sync)
 
 `tailbox-sync` turns reducer effects into IMAP/SMTP traffic and reports back with runtime-event

@@ -53,11 +53,37 @@ If autodiscovery finds nothing, enter the IMAP and SMTP host, port and security 
 
 ## Reading and managing mail
 
-To be completed. Delete, archive, mark as spam and mark read/unread are animated and can be undone from the toast for 5 seconds; nothing reaches the server before the undo window closes.
+Select a message to read it. The reading pane's header bar has buttons for **Archive**, **Delete**, **Mark as Spam** (or **Not Spam** in Junk) and **Mark as Read / Unread**, plus **Reply**, **Reply to All** and **Forward**. Right-click a message in the list for the same actions; only the ones that apply are shown (no Archive inside Archive, Not Spam only in Junk).
 
-Available in this version: `F5` sync, `Ctrl+Z` undo, `Up`/`Down` (in the message list, or `Alt+Up`/`Alt+Down` anywhere) to open the previous/next message, `Ctrl+Shift+N` add account, `Ctrl+Q` quit.
+Every action takes effect at once and can be undone for 5 seconds: a toast such as "Moved to Trash · Undo" (or "3 messages archived · Undo") appears at the bottom, and its **Undo** button or `Ctrl+Z` brings the messages back. Nothing reaches the server before the toast is gone; closing the toast early sends the change right away. If the server later refuses a change for good, the messages come back and an error toast says why.
 
-Always-on shortcuts planned for the full release: `Delete`, `Ctrl+F` search, `Ctrl+Z` undo, `F5` sync.
+Deleting a message that is already in **Trash** removes it for good, so Tailbox asks first.
+
+When you delete or move the message you are reading, the next one opens.
+
+**Motion.** A deleted row slides left with a red tint, an archived one slides right with a green tint, a spam row fades to amber and shrinks; then the gap closes. Undo slides the row back. New mail expands in at the top with a short highlight, and the unread dot fades out when a message is marked read. When animations are turned off in the system settings (GTK setting `gtk-enable-animations`), all of this happens instantly.
+
+**Touchpad swipe.** Swipe a row horizontally with two fingers: past 40 % of its width, letting go deletes it (swipe left) or archives it (swipe right); a shorter swipe springs back.
+
+![Deleting a message: the row slides out, with the undo toast](screenshots/delete-light.png)
+
+### Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Delete` | Delete the selected message |
+| `Ctrl+Z` | Undo the last action (while its toast is visible) |
+| `Ctrl+N` / `Ctrl+R` / `Ctrl+Shift+R` / `Ctrl+L` | New message / reply / reply to all / forward |
+| `F5` | Sync |
+| `Up` / `Down` (in the list), `Alt+Up` / `Alt+Down` | Previous / next message |
+| `Ctrl+Shift+N` | Add account |
+| `Ctrl+Q` | Quit |
+
+`Delete` and `Ctrl+Z` do nothing while you type in a text field (there they edit the text), and the window shortcuts are off while a dialog is open.
+
+**Single-key shortcuts** (off by default; turn on *Single-key shortcuts* in the optional features): `e` archive, `#` delete, `!` spam, `u` mark unread, `j` / `k` next / previous message, `/` search (arrives with the search milestone). They never fire while a text field has the keyboard.
+
+`Ctrl+F` search is planned for the search milestone.
 
 ## Writing messages
 

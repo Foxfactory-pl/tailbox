@@ -129,6 +129,13 @@ template $TailboxWindow: Adw.ApplicationWindow {
                       title: _("Unified Inbox");
                     };
 
+                    [start]
+                    Gtk.Button {
+                      icon-name: "document-edit-symbolic";
+                      tooltip-text: _("New Message (Ctrl+N)");
+                      action-name: "win.compose";
+                    }
+
                     [end]
                     Gtk.Button {
                       icon-name: "view-refresh-symbolic";
@@ -181,6 +188,78 @@ template $TailboxWindow: Adw.ApplicationWindow {
                   [top]
                   Adw.HeaderBar {
                     show-title: false;
+
+                    [start]
+                    Gtk.Button reader_archive {
+                      icon-name: "package-x-generic-symbolic";
+                      tooltip-text: _("Archive");
+                      action-name: "win.archive";
+                      visible: false;
+                    }
+
+                    [start]
+                    Gtk.Button reader_delete {
+                      icon-name: "user-trash-symbolic";
+                      tooltip-text: _("Delete (Delete)");
+                      action-name: "win.delete";
+                      visible: false;
+                    }
+
+                    [start]
+                    Gtk.Button reader_spam {
+                      icon-name: "mail-mark-junk-symbolic";
+                      tooltip-text: _("Mark as Spam");
+                      action-name: "win.spam";
+                      visible: false;
+                    }
+
+                    [start]
+                    Gtk.Button reader_not_spam {
+                      icon-name: "mail-mark-notjunk-symbolic";
+                      tooltip-text: _("Not Spam");
+                      action-name: "win.not-spam";
+                      visible: false;
+                    }
+
+                    [start]
+                    Gtk.Button reader_mark_read {
+                      icon-name: "mail-read-symbolic";
+                      tooltip-text: _("Mark as Read");
+                      action-name: "win.mark-read";
+                      visible: false;
+                    }
+
+                    [start]
+                    Gtk.Button reader_mark_unread {
+                      icon-name: "mail-unread-symbolic";
+                      tooltip-text: _("Mark as Unread");
+                      action-name: "win.mark-unread";
+                      visible: false;
+                    }
+
+                    [end]
+                    Gtk.Button reader_forward {
+                      icon-name: "mail-forward-symbolic";
+                      tooltip-text: _("Forward (Ctrl+L)");
+                      action-name: "win.forward";
+                      visible: false;
+                    }
+
+                    [end]
+                    Gtk.Button reader_reply_all {
+                      icon-name: "mail-reply-all-symbolic";
+                      tooltip-text: _("Reply to All (Ctrl+Shift+R)");
+                      action-name: "win.reply-all";
+                      visible: false;
+                    }
+
+                    [end]
+                    Gtk.Button reader_reply {
+                      icon-name: "mail-reply-sender-symbolic";
+                      tooltip-text: _("Reply (Ctrl+R)");
+                      action-name: "win.reply";
+                      visible: false;
+                    }
                   }
 
                   content: Gtk.Stack reader_stack {
