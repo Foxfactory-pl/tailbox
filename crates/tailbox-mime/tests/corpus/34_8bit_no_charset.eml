@@ -1,0 +1,8 @@
+From: jan@example.com
+To: anna@example.org
+Subject: 8bit without charset
+Date: Sat, 20 Jan 2024 12:00:00 +0000
+Message-ID: <m34@example.com>
+Content-Transfer-Encoding: 8bit
+
+Zażółć gęślą - utf-8 bytes without any charset

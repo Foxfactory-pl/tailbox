@@ -1,0 +1,503 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+== 01_plain_ascii
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Hello"
+date_ms: 1705311000000
+preview: "Hello Anna, See you tomorrow. Jan"
+attachments: false
+thread_key: "m01@example.com"
+size: 265
+
+== 02_utf8_polish_body_qp
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Test QP"
+date_ms: 1705311000000
+preview: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+attachments: false
+thread_key: "m02@example.com"
+size: 475
+
+== 03_polish_headers_rfc2047_b
+from: Some("Zażółć Gęślą <zg@example.com>")
+to: 1
+subject: "Zaproszenie na spotkanie: łódź"
+date_ms: 1705392000000
+preview: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+attachments: false
+thread_key: "m03@example.com"
+size: 440
+
+== 04_polish_headers_rfc2047_q
+from: Some("Małgorzata Świętek <mg@example.com>")
+to: 1
+subject: "Zażółć gęślą jaźń"
+date_ms: 1705392000000
+preview: "OK"
+attachments: false
+thread_key: "m04@example.com"
+size: 268
+
+== 05_iso8859_2_polish
+from: Some("jan@example.com")
+to: 1
+subject: "Wiadomość"
+date_ms: 1705482000000
+preview: "Zażółć gęślą jaźń. Wiadomość w iso-8859-2."
+attachments: false
+thread_key: "m05@example.com"
+size: 289
+
+== 06_windows1250_polish
+from: Some("jan@example.com")
+to: 1
+subject: "Windows-1250"
+date_ms: 1705485600000
+preview: "Zażółć gęślą jaźń. Wiadomość w windows-1250: ŚŹŻ śźż."
+attachments: false
+thread_key: "m06@example.com"
+size: 333
+
+== 07_unknown_charset
+from: Some("jan@example.com")
+to: 1
+subject: "Unknown charset"
+date_ms: 1705489200000
+preview: "plain ascii text with a bad byte � inside"
+attachments: false
+thread_key: "m07@example.com"
+size: 231
+
+== 08_invalid_utf8_labelled_utf8
+from: Some("jan@example.com")
+to: 1
+subject: "Broken utf-8"
+date_ms: 1705491000000
+preview: "Za��� broken �� bytes"
+attachments: false
+thread_key: "m08@example.com"
+size: 198
+
+== 09_html_only
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "HTML only"
+date_ms: 1705311000000
+preview: "Hello This is bold and italic. Visit our page."
+attachments: false
+thread_key: "m09@example.com"
+size: 439
+
+== 10_nested_mixed_alternative_related
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Nested multipart"
+date_ms: 1705311000000
+preview: "Plain version with logo."
+attachments: true
+thread_key: "m10@example.com"
+size: 1071
+
+== 11_base64_body
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Base64 body"
+date_ms: 1705311000000
+preview: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW. Drugi wiersz."
+attachments: false
+thread_key: "m11@example.com"
+size: 424
+
+== 12_missing_headers
+from: None
+to: 0
+subject: ""
+date_ms: 1000000
+preview: "The message has no From, To, Subject, Date or Message-ID."
+attachments: false
+thread_key: ""
+size: 74
+
+== 13_missing_date
+from: Some("jan@example.com")
+to: 1
+subject: "No date"
+date_ms: 1000000
+preview: "Body without a Date header."
+attachments: false
+thread_key: "m13@example.com"
+size: 125
+
+== 14_garbage_date
+from: Some("jan@example.com")
+to: 1
+subject: "Garbage date"
+date_ms: 1000000
+preview: "Body."
+attachments: false
+thread_key: "m14@example.com"
+size: 152
+
+== 15_folded_headers
+from: Some("Jan Kowalski <jan@example.com>")
+to: 3
+subject: "A very long subject that has been folded over several lines with tabs and double spaces"
+date_ms: 1705568400000
+preview: "Folded."
+attachments: false
+thread_key: "m15@example.com"
+size: 292
+
+== 16_huge_header
+from: Some("jan@example.com")
+to: 1
+subject: "Huge header"
+date_ms: 1705572000000
+preview: "Body after huge header."
+attachments: false
+thread_key: "r0@example.com"
+size: 23877
+
+== 17_empty_body
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Empty body"
+date_ms: 1705311000000
+preview: ""
+attachments: false
+thread_key: "m17@example.com"
+size: 166
+
+== 18_weird_attachment_filenames
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Weird filenames"
+date_ms: 1705311000000
+preview: "See attachments."
+attachments: true
+thread_key: "m18@example.com"
+size: 1042
+
+== 19_attachment_rfc2231
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "RFC2231 names"
+date_ms: 1705311000000
+preview: "Attachments with RFC 2231 names."
+attachments: true
+thread_key: "m19@example.com"
+size: 682
+
+== 20_inline_cid_image
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Inline image"
+date_ms: 1705311000000
+preview: "Logo:"
+attachments: false
+thread_key: "m20@example.com"
+size: 539
+
+== 21_calendar_invite
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Invitation: Planning"
+date_ms: 1705311000000
+preview: "You are invited to Planning on 2024-02-01 10:00."
+attachments: true
+thread_key: "m21@example.com"
+size: 636
+
+== 22_message_rfc822_attachment
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Fwd as attachment"
+date_ms: 1705311000000
+preview: "Forwarding the message below."
+attachments: true
+thread_key: "m22@example.com"
+size: 542
+
+== 23_bounce_dsn
+from: Some("MAILER-DAEMON@example.org")
+to: 1
+subject: "Undelivered Mail Returned to Sender"
+date_ms: 1705579200000
+preview: "This is the mail system at host mx.example.org. I'm sorry to have to inform you that your message could not be delivered. <nobody@example.ne"
+attachments: true
+thread_key: "m23@example.org"
+size: 862
+
+== 24_mailing_list_signature
+from: Some("Bob Builder <bob@example.org>")
+to: 1
+subject: "[devs] Re: Release plan"
+date_ms: 1705658400000
+preview: "I agree with the plan."
+attachments: false
+thread_key: "m24root@example.com"
+size: 547
+
+== 25_top_posted_reply
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Re: Lunch"
+date_ms: 1705311000000
+preview: "Sounds good, see you at noon."
+attachments: false
+thread_key: "m25root@example.org"
+size: 449
+
+== 26_bottom_posted_reply
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Re: Lunch"
+date_ms: 1705311000000
+preview: "Yes, let's go. See you at noon."
+attachments: false
+thread_key: "m26root@example.org"
+size: 396
+
+== 27_nested_quotes
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Re: Re: Plan"
+date_ms: 1705311000000
+preview: "Latest answer."
+attachments: false
+thread_key: "m27@example.com"
+size: 352
+
+== 28_tracking_pixel_newsletter
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Weekly newsletter"
+date_ms: 1705311000000
+preview: "Weekly news: read more at https://news.example.com/w/1"
+attachments: false
+thread_key: "m28@example.com"
+size: 666
+
+== 29_xss_html
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "XSS attempt"
+date_ms: 1705311000000
+preview: "Click here or there Send styled"
+attachments: false
+thread_key: "m29@example.com"
+size: 784
+
+== 30_multiple_from
+from: Some("first@example.com")
+to: 1
+subject: "Multiple From"
+date_ms: 1705744800000
+preview: "Body."
+attachments: false
+thread_key: "m30@example.com"
+size: 204
+
+== 31_empty_subject
+from: Some("jan@example.com")
+to: 1
+subject: ""
+date_ms: 1705748400000
+preview: "No subject here."
+attachments: false
+thread_key: "m31@example.com"
+size: 145
+
+== 32_only_crlf
+from: None
+to: 0
+subject: ""
+date_ms: 1000000
+preview: ""
+attachments: false
+thread_key: ""
+size: 6
+
+== 33_truncated_missing_boundary_end
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Truncated"
+date_ms: 1705311000000
+preview: "First part is fine."
+attachments: true
+thread_key: "m33@example.com"
+size: 487
+
+== 34_8bit_no_charset
+from: Some("jan@example.com")
+to: 1
+subject: "8bit without charset"
+date_ms: 1705752000000
+preview: "Zażółć gęślą - utf-8 bytes without any charset"
+attachments: false
+thread_key: "m34@example.com"
+size: 228
+
+== 35_priority_headers
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Urgent"
+date_ms: 1705311000000
+preview: "Please respond."
+attachments: false
+thread_key: "m35@example.com"
+size: 248
+
+== 36_address_groups
+from: Some("jan@example.com")
+to: 3
+subject: "Groups"
+date_ms: 1705755600000
+preview: "Hi all."
+attachments: false
+thread_key: "m36@example.com"
+size: 292
+
+== 37_format_flowed_polish
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Flowed"
+date_ms: 1705311000000
+preview: "Ten akapit jest zapisany w formacie flowed i dlatego jego wiersze zostały złamione miękko po spacji, ale powinny zostać połączone w jeden. W"
+attachments: false
+thread_key: "m37@example.com"
+size: 583
+
+== 38_references_chain
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Re: Re: Thread"
+date_ms: 1705311000000
+preview: "Threaded."
+attachments: false
+thread_key: "root@example.com"
+size: 291
+
+== 39_garbage_binary
+from: None
+to: 0
+subject: ""
+date_ms: 1000000
+preview: ""
+attachments: false
+thread_key: ""
+size: 600
+
+== 40_html_table_links
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Invoice"
+date_ms: 1705311000000
+preview: "Invoice #42 Item Qty Price Widget 2 10.00 Gadget & co 1 5.50 Pay at pay.example.com Questions: billing Zażółć gęślą jaźń &<>"
+attachments: false
+thread_key: "m40@example.com"
+size: 653
+
+== 41_polish_attribution_reply
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Odp: Spotkanie"
+date_ms: 1705311000000
+preview: "Dziękuję, będę na miejscu."
+attachments: false
+thread_key: "m41root@example.org"
+size: 421
+
+== 42_headers_only
+from: Some("jan@example.com")
+to: 1
+subject: "Header block only"
+date_ms: 1705831200000
+preview: ""
+attachments: false
+thread_key: "m42@example.com"
+size: 211
+
+== 43_multipart_without_boundary_param
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "No boundary"
+date_ms: 1705311000000
+preview: ""
+attachments: false
+thread_key: "m43@example.com"
+size: 284
+
+== 44_unnamed_attachments
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Unnamed"
+date_ms: 1705311000000
+preview: "Text."
+attachments: true
+thread_key: "m44@example.com"
+size: 485
+
+== 45_nul_and_control_chars
+from: Some("jan@example.com")
+to: 1
+subject: "Control chars  in subject"
+date_ms: 1705834800000
+preview: "Body with a NUL byte and bell char."
+attachments: false
+thread_key: "m45@example.com"
+size: 186
+
+== 46_utf16_body
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "UTF-16"
+date_ms: 1705311000000
+preview: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+attachments: false
+thread_key: "m46@example.com"
+size: 476
+
+== 47_lf_only_and_cr_mixed
+from: Some("jan@example.com")
+to: 1
+subject: "Mixed line endings"
+date_ms: 1705838400000
+preview: "Line one Line two Line three"
+attachments: false
+thread_key: "m47@example.com"
+size: 172
+
+== 48_long_unbroken_line_preview
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Preview test"
+date_ms: 1705311000000
+preview: "Hello there, this is a preview test. word word word word word word word word word word word word word word word word word word word word wor"
+attachments: false
+thread_key: "m48@example.com"
+size: 670
+
+== 49_quoted_only_body
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Re: quote only"
+date_ms: 1705311000000
+preview: "On Mon, Anna wrote: only quoted text here second line"
+attachments: false
+thread_key: "m49@example.com"
+size: 272
+
+== 50_signature_only_dashes
+from: Some("Jan Kowalski <jan@example.com>")
+to: 1
+subject: "Short sig"
+date_ms: 1705311000000
+preview: "Thanks."
+attachments: false
+thread_key: "m50@example.com"
+size: 224

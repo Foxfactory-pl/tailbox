@@ -1,0 +1,12 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m46@example.com>
+Subject: UTF-16
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-16
+Content-Transfer-Encoding: base64
+
+//5aAGEAfAHzAEIBBwEgAGcAGQFbAWwABQEgAGoAYQB6AUQBLgAgAFcAaQBhAGQAbwBtAG8AWwEH
+ASAAdABlAHMAdABvAHcAYQA6ACAABwFtAGEALAAgAEIB8wBkAHoBLAAgAFsBdwBpAGUAfAFlACAA
+bwBnAPMAcgBrAGkALAAgAHoBZAB6AWIAQgFvACwAIAB7AdMAQQFXAC4ACgA=

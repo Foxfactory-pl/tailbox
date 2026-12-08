@@ -1,0 +1,7 @@
+From: jan@example.com
+To: anna@example.org
+Subject: Garbage date
+Date: not a date at all, 99 Foo 2024 xx:yy
+Message-ID: <m14@example.com>
+
+Body.

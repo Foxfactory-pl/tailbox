@@ -1,0 +1,27 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m21@example.com>
+Subject: Invitation: Planning
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="alt"
+
+--alt
+Content-Type: text/plain; charset=utf-8
+
+You are invited to Planning on 2024-02-01 10:00.
+--alt
+Content-Type: text/calendar; charset=utf-8; method=REQUEST
+Content-Transfer-Encoding: 7bit
+
+BEGIN:VCALENDAR
+VERSION:2.0
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:evt1@example.com
+DTSTART:20240201T100000Z
+DTEND:20240201T110000Z
+SUMMARY:Planning
+END:VEVENT
+END:VCALENDAR
+--alt--

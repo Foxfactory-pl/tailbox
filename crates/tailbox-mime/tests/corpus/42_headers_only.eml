@@ -1,0 +1,7 @@
+From: jan@example.com
+To: anna@example.org
+Subject: Header block only
+Date: Sun, 21 Jan 2024 10:00:00 +0000
+Message-ID: <m42@example.com>
+Content-Type: multipart/mixed; boundary="x"
+Content-Length: 12345

@@ -1,0 +1,24 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m44@example.com>
+Subject: Unnamed
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+Text.
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--b
+Content-Type: application/x-unknown-thing
+Content-Transfer-Encoding: base64
+
+AAEC
+--b--

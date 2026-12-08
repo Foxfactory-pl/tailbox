@@ -1,0 +1,42 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m18@example.com>
+Subject: Weird filenames
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+See attachments.
+--b
+Content-Type: application/octet-stream; name="../../etc/passwd"
+Content-Disposition: attachment; filename="../../etc/passwd"
+Content-Transfer-Encoding: base64
+
+cm9vdDp4OjA6MA==
+--b
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="C:\Windows\System32\evil.exe"
+Content-Transfer-Encoding: base64
+
+TVo=
+--b
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename=".."
+Content-Transfer-Encoding: base64
+
+AAAA
+--b
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename*=utf-8''C%3A%5CWindows%5Cevil2.exe
+Content-Transfer-Encoding: base64
+
+TVo=
+--b
+Content-Type: text/plain
+Content-Disposition: attachment; filename="rtl‮txt.exe"
+
+bidi
+--b--

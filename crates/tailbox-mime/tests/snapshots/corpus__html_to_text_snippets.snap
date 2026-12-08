@@ -1,0 +1,26 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+--- "<table><tr><th>A</th><th>B</th></tr><tr><td>1</td><td>22222</td></tr></table>"
+"─┬─────\nA│B\n─┼─────\n1│22222\n─┴─────"
+--- "<ul><li>one<ul><li>nested</li></ul></li><li>two</li></ul><ol><li>x</li><li>y</li></ol>"
+"* one\n  * nested\n* two\n1. x\n2. y"
+--- "<p>Text with <a href=\"https://a.example.com/\">first</a> and <a href=\"https://b.example.com/\">second</a> and <a href=\"https://a.example.com/\">first again</a>.</p>"
+"Text with [first][1] and [second][2] and\n[first again][3].\n\n[1]: https://a.example.com/\n[2]: https://b.example.com/\n[3]: https://a.example.com/"
+--- "<p>Entities: &amp; &lt; &gt; &quot; &nbsp; &eacute; &#x142; &#322; &unknown;</p>"
+"Entities: & < > \" \u{a0} é ł ł &unknown;"
+--- "<div>unclosed <b>bold <i>both</div> after"
+"unclosed bold both\nafter"
+--- "<pre>  preformatted\n    block</pre><hr><blockquote>quoted text</blockquote>"
+"preformatted\n    block\n\n> quoted text"
+--- "<h1>Title</h1><h2>Sub</h2><p>para</p><br><br>end"
+"# Title\n\n## Sub\n\npara\n\nend"
+--- "<style>.x{display:none}</style><p class=x>visible?</p><!-- comment --><script>var a = '<p>no</p>';</script>"
+"visible?"
+--- "<img src=\"https://example.com/i.png\" alt=\"A picture\"><img src=\"x.png\">"
+"[A picture]"
+--- "plain text without any tags"
+"plain text without any tags"
+--- ""
+""

@@ -1,0 +1,9 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m09@example.com>
+Subject: HTML only
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>p{color:red}</style></head><body><h1>Hello</h1><p>This is <b>bold</b> and <i>italic</i>.</p><p>Visit <a href="https://example.com/page">our page</a>.</p><script>alert('x')</script></body></html>

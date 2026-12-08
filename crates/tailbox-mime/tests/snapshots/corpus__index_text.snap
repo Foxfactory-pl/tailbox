@@ -1,0 +1,203 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+== 01_plain_ascii
+body: "Hello Anna,\n\nSee you tomorrow.\n\nJan"
+names: ""
+
+== 02_utf8_polish_body_qp
+body: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+names: ""
+
+== 03_polish_headers_rfc2047_b
+body: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+names: ""
+
+== 04_polish_headers_rfc2047_q
+body: "OK"
+names: ""
+
+== 05_iso8859_2_polish
+body: "Zażółć gęślą jaźń. Wiadomość w iso-8859-2."
+names: ""
+
+== 06_windows1250_polish
+body: "Zażółć gęślą jaźń. Wiadomość w windows-1250: ŚŹŻ śźż."
+names: ""
+
+== 07_unknown_charset
+body: "plain ascii text with a bad byte � inside"
+names: ""
+
+== 08_invalid_utf8_labelled_utf8
+body: "Za���  broken �� bytes"
+names: ""
+
+== 09_html_only
+body: "Hello\nThis is bold and italic.\nVisit our page."
+names: ""
+
+== 10_nested_mixed_alternative_related
+body: "Plain version with logo."
+names: "logo.png report.pdf"
+
+== 11_base64_body
+body: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW.\nDrugi wiersz."
+names: ""
+
+== 12_missing_headers
+body: "The message has no From, To, Subject, Date or Message-ID."
+names: ""
+
+== 13_missing_date
+body: "Body without a Date header."
+names: ""
+
+== 14_garbage_date
+body: "Body."
+names: ""
+
+== 15_folded_headers
+body: "Folded."
+names: ""
+
+== 16_huge_header
+body: "Body after huge header."
+names: ""
+
+== 17_empty_body
+body: ""
+names: ""
+
+== 18_weird_attachment_filenames
+body: "See attachments."
+names: "passwd C:WindowsSystem32evil.exe evil2.exe rtltxt.exe"
+
+== 19_attachment_rfc2231
+body: "Attachments with RFC 2231 names."
+names: "Sprawozdanie końcowe za rok 2023.pdf żółw.jpg"
+
+== 20_inline_cid_image
+body: "Logo:"
+names: ""
+
+== 21_calendar_invite
+body: "You are invited to Planning on 2024-02-01 10:00."
+names: ""
+
+== 22_message_rfc822_attachment
+body: "Forwarding the message below."
+names: ""
+
+== 23_bounce_dsn
+body: "This is the mail system at host mx.example.org.\n\nI'm sorry to have to inform you that your message could not be delivered.\n\n<nobody@example.net>: host"...
+names: ""
+
+== 24_mailing_list_signature
+body: "I agree with the plan.\n\n--\nBob Builder\nSenior Builder, Example Org\n\n_______________________________________________\ndevs mailing list\ndevs@lists.example.com"
+names: ""
+
+== 25_top_posted_reply
+body: "Sounds good, see you at noon.\n\nOn Mon, 15 Jan 2024 at 09:00, Anna Nowak <anna@example.org> wrote:\n> Shall we have lunch?\n> I know a nice place.\n>\n> Anna\n\n-- "...
+names: ""
+
+== 26_bottom_posted_reply
+body: "On Mon, 15 Jan 2024 at 09:00, Anna Nowak <anna@example.org> wrote:\n> Shall we have lunch?\n> I know a nice place.\n\nYes, let's go.\n\nSee you at noon."
+names: ""
+
+== 27_nested_quotes
+body: "Latest answer.\n\nOn Tue, Bob wrote:\n> Middle answer.\n>\n> On Mon, Anna wrote:\n>> Original question?\n>> Second line.\n>\n> More from Bob."
+names: ""
+
+== 28_tracking_pixel_newsletter
+body: "Weekly news: read more at https://news.example.com/w/1"
+names: ""
+
+== 29_xss_html
+body: "Click here or there\nSend\nstyled"
+names: ""
+
+== 30_multiple_from
+body: "Body."
+names: ""
+
+== 31_empty_subject
+body: "No subject here."
+names: ""
+
+== 32_only_crlf
+body: ""
+names: ""
+
+== 33_truncated_missing_boundary_end
+body: "First part is fine."
+names: "cut.bin"
+
+== 34_8bit_no_charset
+body: "Zażółć gęślą - utf-8 bytes without any charset"
+names: ""
+
+== 35_priority_headers
+body: "Please respond."
+names: ""
+
+== 36_address_groups
+body: "Hi all."
+names: ""
+
+== 37_format_flowed_polish
+body: "Ten akapit jest zapisany w formacie flowed i dlatego jego wiersze zostały złamione miękko po spacji, ale powinny zostać połączone w jeden. \n> Cytat z"...
+names: ""
+
+== 38_references_chain
+body: "Threaded."
+names: ""
+
+== 39_garbage_binary
+body: ""
+names: ""
+
+== 40_html_table_links
+body: "Invoice #42\nItem Qty Price\nWidget 2 10.00\nGadget & co 1 5.50\nPay at pay.example.com\nQuestions: billing\nZażółć gęślą jaźń \u{a0}&<>"
+names: ""
+
+== 41_polish_attribution_reply
+body: "Dziękuję, będę na miejscu.\n\nW dniu pon., 15 sty 2024 o 09:00 Anna Nowak <anna@example.org> napisał(a):\n> Czy możemy się spotkać o 10?\n> Proszę o potwierdzenie."
+names: ""
+
+== 42_headers_only
+body: ""
+names: ""
+
+== 43_multipart_without_boundary_param
+body: ""
+names: ""
+
+== 44_unnamed_attachments
+body: "Text."
+names: ""
+
+== 45_nul_and_control_chars
+body: "Body with a NUL byte and bell  char."
+names: ""
+
+== 46_utf16_body
+body: "Zażółć gęślą jaźń. Wiadomość testowa: ćma, łódź, świeże ogórki, źdźbło, ŻÓŁW."
+names: ""
+
+== 47_lf_only_and_cr_mixed
+body: "Line one\nLine two\nLine three"
+names: ""
+
+== 48_long_unbroken_line_preview
+body: "   \n\n\t Hello   there,\n\n   this    is a preview   test. word word word word word word word word word word word word word word word word word word word word word"...
+names: ""
+
+== 49_quoted_only_body
+body: "On Mon, Anna wrote:\n> only quoted text here\n> second line"
+names: ""
+
+== 50_signature_only_dashes
+body: "Thanks.\n--\nJan"
+names: ""

@@ -1,0 +1,8 @@
+From: jan@example.com
+To: anna@example.org
+Subject: Broken utf-8
+Date: Wed, 17 Jan 2024 12:30:00 +0100
+Message-ID: <m08@example.com>
+Content-Type: text/plain; charset=utf-8
+
+Za¿ó³æ  broken ÿþ bytes

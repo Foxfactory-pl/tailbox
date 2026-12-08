@@ -1,0 +1,27 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m19@example.com>
+Subject: RFC2231 names
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+Attachments with RFC 2231 names.
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment;
+ filename*0*=utf-8''Sprawozdanie%20ko%C5%84cowe%20;
+ filename*1*=za%20rok%202023.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQK
+--b
+Content-Type: image/jpeg; name="=?UTF-8?Q?=C5=BC=C3=B3=C5=82w.jpg?="
+Content-Disposition: attachment
+Content-Transfer-Encoding: base64
+
+/9j/4AAQSkZJRgABAQ==
+--b--

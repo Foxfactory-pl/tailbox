@@ -1,0 +1,12 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m11@example.com>
+Subject: Base64 body
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+WmHFvMOzxYLEhyBnxJnFm2zEhSBqYcW6xYQuIFdpYWRvbW/Fm8SHIHRlc3Rvd2E6IMSHbWEsIMWC
+w7NkxbosIMWbd2llxbxlIG9nw7Nya2ksIMW6ZMW6YsWCbywgxbvDk8WBVy4KRHJ1Z2kgd2llcnN6
+Lgo=

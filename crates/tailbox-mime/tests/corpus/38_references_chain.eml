@@ -1,0 +1,11 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m38@example.com>
+Subject: Re: Re: Thread
+In-Reply-To: <Parent@Example.com>
+References: <Root@Example.com>
+ <Mid@example.com>
+ <Parent@Example.com>
+
+Threaded.

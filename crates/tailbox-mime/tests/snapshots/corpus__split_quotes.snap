@@ -1,0 +1,39 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+== 24_mailing_list_signature
+Text "I agree with the plan."
+Signature "--\nBob Builder\nSenior Builder, Example Org\n\n_______________________________________________\ndevs mailing list\ndevs@lists.example.com"
+
+== 25_top_posted_reply
+Text "Sounds good, see you at noon."
+Quoted(1) "On Mon, 15 Jan 2024 at 09:00, Anna Nowak <anna@example.org> wrote:\nShall we have lunch?\nI know a nice place.\n\nAnna"
+Signature "-- \nJan"
+
+== 26_bottom_posted_reply
+Quoted(1) "On Mon, 15 Jan 2024 at 09:00, Anna Nowak <anna@example.org> wrote:\nShall we have lunch?\nI know a nice place."
+Text "Yes, let's go.\n\nSee you at noon."
+
+== 27_nested_quotes
+Text "Latest answer."
+Quoted(1) "On Tue, Bob wrote:\nMiddle answer.\n\nOn Mon, Anna wrote:"
+Quoted(2) "Original question?\nSecond line."
+Quoted(1) "More from Bob."
+
+== 41_polish_attribution_reply
+Text "Dziękuję, będę na miejscu."
+Quoted(1) "W dniu pon., 15 sty 2024 o 09:00 Anna Nowak <anna@example.org> napisał(a):\nCzy możemy się spotkać o 10?\nProszę o potwierdzenie."
+
+== 49_quoted_only_body
+Quoted(1) "On Mon, Anna wrote:\nonly quoted text here\nsecond line"
+
+== 50_signature_only_dashes
+Text "Thanks."
+Signature "--\nJan"
+
+== 37_format_flowed_polish
+Text "Ten akapit jest zapisany w formacie flowed i dlatego jego wiersze zostały złamione miękko po spacji, ale powinny zostać połączone w jeden."
+Quoted(1) "Cytat z poprzedniej wiadomości, który również jest długi i zawinięty miękko w tym samym poziomie."
+Text " Wiersz z wcięciem (space-stuffed)."
+Signature "-- \nStopka"

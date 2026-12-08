@@ -1,0 +1,15 @@
+From: Jan
+ Kowalski
+ <jan@example.com>
+To: anna@example.org,
+	bob@example.org,
+	carol@example.org
+Subject: A very long subject that has been folded
+  over several lines with
+	tabs and double spaces
+Date: Thu, 18 Jan 2024
+ 10:00:00 +0100
+Message-ID:
+ <m15@example.com>
+
+Folded.

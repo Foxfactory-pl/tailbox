@@ -1,0 +1,41 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+== 29_xss_html
+blocked=0
+
+<p>Click <a rel="noopener noreferrer">here</a> or <a href="https://example.com/" rel="noopener noreferrer">there</a></p>
+<img>
+Send
+<div>styled</div>
+
+
+allowed=0
+
+<p>Click <a rel="noopener noreferrer">here</a> or <a href="https://example.com/" rel="noopener noreferrer">there</a></p>
+<img>
+Send
+<div>styled</div>
+
+
+
+== 28_tracking_pixel_newsletter
+blocked=2
+<h2>Weekly news</h2><p>Read <a href="https://news.example.com/w/1?utm_source=mail" rel="noopener noreferrer">more</a>.</p><img height="1" width="1"><img alt="Banner">
+allowed=0
+<h2>Weekly news</h2><p>Read <a href="https://news.example.com/w/1?utm_source=mail" rel="noopener noreferrer">more</a>.</p><img src="https://track.example.com/pixel.gif?u=123" width="1" height="1"><img src="https://cdn.example.com/banner.jpg" alt="Banner">
+
+== 10_nested_mixed_alternative_related
+blocked=0
+<p>HTML version</p><img src="cid:logo@example.com">
+
+allowed=0
+<p>HTML version</p><img src="cid:logo@example.com">
+
+
+== 20_inline_cid_image
+blocked=0
+<p>Logo:</p><img src="cid:img1@example.com" alt="logo">
+allowed=0
+<p>Logo:</p><img src="cid:img1@example.com" alt="logo">

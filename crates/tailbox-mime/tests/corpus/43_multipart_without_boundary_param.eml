@@ -1,0 +1,13 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m43@example.com>
+Subject: No boundary
+MIME-Version: 1.0
+Content-Type: multipart/mixed
+
+--something
+Content-Type: text/plain
+
+Part text
+--something--

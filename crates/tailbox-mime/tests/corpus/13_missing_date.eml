@@ -1,0 +1,6 @@
+From: jan@example.com
+To: anna@example.org
+Subject: No date
+Message-ID: <m13@example.com>
+
+Body without a Date header.

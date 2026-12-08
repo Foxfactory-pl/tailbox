@@ -1,0 +1,8 @@
+From: first@example.com, Second <second@example.com>
+From: third@example.com
+To: anna@example.org
+Subject: Multiple From
+Date: Sat, 20 Jan 2024 10:00:00 +0000
+Message-ID: <m30@example.com>
+
+Body.

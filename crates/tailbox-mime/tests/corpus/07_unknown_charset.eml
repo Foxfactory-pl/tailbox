@@ -1,0 +1,8 @@
+From: jan@example.com
+To: anna@example.org
+Subject: Unknown charset
+Date: Wed, 17 Jan 2024 12:00:00 +0100
+Message-ID: <m07@example.com>
+Content-Type: text/plain; charset=x-no-such-charset
+
+plain ascii text with a bad byte é inside

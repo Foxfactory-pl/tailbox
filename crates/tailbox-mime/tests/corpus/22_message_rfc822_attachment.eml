@@ -1,0 +1,24 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m22@example.com>
+Subject: Fwd as attachment
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain
+
+Forwarding the message below.
+--b
+Content-Type: message/rfc822
+Content-Disposition: attachment
+
+From: carol@example.net
+To: jan@example.com
+Subject: Original message
+Date: Fri, 12 Jan 2024 09:00:00 +0000
+Message-ID: <orig22@example.net>
+
+Original body.
+--b--

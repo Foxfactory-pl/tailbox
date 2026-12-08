@@ -1,0 +1,56 @@
+---
+source: crates/tailbox-mime/tests/corpus.rs
+expression: out
+---
+== 09_html_only
+# Hello
+
+This is bold and italic.
+
+Visit [our page][1].
+
+[1]: https://example.com/page
+
+== 10_nested_mixed_alternative_related
+HTML version
+
+== 20_inline_cid_image
+Logo:
+
+[logo]
+
+== 28_tracking_pixel_newsletter
+## Weekly news
+
+Read [more][1].
+
+[Banner]
+
+[1]: https://news.example.com/w/1?utm_source=mail
+
+== 29_xss_html
+Click [here][1] or [there][2]
+
+Send
+styled
+
+[1]: (unsafe link removed)
+[2]: https://example.com/
+
+== 40_html_table_links
+Invoice #42
+
+───────────┬───┬─────
+Item       │Qty│Price
+───────────┼───┼─────
+Widget     │2  │10.00
+───────────┼───┼─────
+Gadget & co│1  │5.50
+───────────┴───┴─────
+* Pay at [pay.example.com][1]
+* Questions: [billing][2]
+
+Zażółć gęślą jaźń  &<>
+
+[1]: https://pay.example.com/42
+[2]: mailto:billing@example.com

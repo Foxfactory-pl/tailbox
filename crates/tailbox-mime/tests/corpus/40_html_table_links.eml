@@ -1,0 +1,9 @@
+From: Jan Kowalski <jan@example.com>
+To: Anna Nowak <anna@example.org>
+Date: Mon, 15 Jan 2024 10:30:00 +0100
+Message-ID: <m40@example.com>
+Subject: Invoice
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><body><p>Invoice <b>#42</b></p><table border=1><tr><th>Item</th><th>Qty</th><th>Price</th></tr><tr><td>Widget</td><td>2</td><td>10.00</td></tr><tr><td>Gadget &amp; co</td><td>1</td><td>5.50</td></tr></table><ul><li>Pay at <a href="https://pay.example.com/42">pay.example.com</a></li><li>Questions: <a href="mailto:billing@example.com">billing</a></li></ul><p>Zażółć gęślą jaźń &nbsp;&amp;&lt;&gt;</p></body></html>
