@@ -561,4 +561,75 @@ mod runtime {
 
         runtime.shutdown().await;
     }
+
+    /// DESIGN.md §7 M6: mail delivered to the INBOX reaches the app as a new-mail event within
+    /// 5 s, pushed by IDLE (not found by a poll: the poll interval is minutes).
+    #[tokio::test]
+    #[ignore = "needs Docker servers: cargo xtask it"]
+    async fn idle_delivers_a_new_mail_event_within_five_seconds() {
+        let ca = require_servers!();
+        let name = user("idle5");
+        let seed = dovecot(&name, Security::Tls, &ca).connect().await.unwrap();
+        seed.append("INBOX", Flags::EMPTY, &message("old", "already here"))
+            .await
+            .unwrap();
+        let index = FakeSearchIndex::new();
+        let (runtime, rx) = SyncRuntime::start(RuntimeDeps {
+            repo: Arc::new(FakeRepository::new().with_index(index.clone())),
+            index: Arc::new(index),
+            cache: Arc::new(FakeBodyCache::new()),
+            clock: Arc::new(TokioClock::starting_at(Timestamp::from_secs(1_800_000_000))),
+            outbox: Arc::new(MemoryOutbox::default()),
+            settings: SyncSettings {
+                index_throttle: Duration::ZERO,
+                idle: true,
+                ..SyncSettings::default()
+            },
+        });
+        let handle = runtime.handle();
+        let id = AccountId::new(name.clone());
+        let server = ServerCfg {
+            host: "localhost".into(),
+            port: 19993,
+            security: Security::Tls,
+        };
+        handle.add_account(AccountWiring {
+            account: Account {
+                id: id.clone(),
+                display_name: name.clone(),
+                email: format!("{name}@example.com"),
+                imap: server.clone(),
+                smtp: server,
+                auth: AuthKind::Password,
+                special_folders: Vec::new(),
+            },
+            imap: Arc::new(dovecot(&name, Security::Tls, &ca)),
+            smtp: Arc::new(tailbox_core::testing::FakeSmtp::new()),
+        });
+        assert!(handle.apply(Effect::Sync(id)).is_ok());
+        next(&rx, "first INBOX sync", |a| {
+            matches!(a, Action::HeadersSynced { mailbox, new_mail: false, .. } if mailbox == "INBOX")
+        })
+        .await;
+        // let the IDLE connection settle
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        let started = tokio::time::Instant::now();
+        seed.append("INBOX", Flags::EMPTY, &message("fresh", "pushed"))
+            .await
+            .unwrap();
+        let Action::HeadersSynced { messages, .. } = next(&rx, "IDLE new mail", |a| {
+            matches!(a, Action::HeadersSynced { new_mail: true, .. })
+        })
+        .await
+        else {
+            unreachable!()
+        };
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(5), "new mail took {took:?}");
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].subject, "fresh");
+
+        runtime.shutdown().await;
+    }
 }
