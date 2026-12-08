@@ -8,7 +8,20 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[features]
+# In-memory fakes for every port (see `tailbox_core::testing`).
+test-fakes = []
+
 [dependencies]
+async-trait.workspace = true
+directories.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tokio = { workspace = true }
 
 
 [lints]

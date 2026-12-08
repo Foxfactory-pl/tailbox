@@ -9,6 +9,17 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+tailbox-core.workspace = true
+mail-parser.workspace = true
+mail-builder.workspace = true
+html2text.workspace = true
+ammonia.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tailbox-core = { workspace = true, features = ["test-fakes"] }
+proptest.workspace = true
+insta.workspace = true
 
 [lints]
 workspace = true
