@@ -264,11 +264,11 @@ mod tests {
         let mut d = Debouncer::default();
         assert_eq!(d.input("h", t(0)), None);
         assert_eq!(d.input("he", t(30)), None);
-        assert_eq!(d.input("hel", t(60)), None);
+        assert_eq!(d.input("hello", t(60)), None);
         // 79 ms after the last key: still waiting
         assert_eq!(d.poll(t(139)), None);
         assert_eq!(d.due_in_ms(t(100)), Some(40));
-        assert_eq!(d.poll(t(140)), Some("hel".into()));
+        assert_eq!(d.poll(t(140)), Some("hello".into()));
         // fires once
         assert_eq!(d.poll(t(500)), None);
         assert_eq!(d.due_in_ms(t(500)), None);
@@ -359,10 +359,15 @@ mod tests {
             highlight_markup("ŁÓDŹ", &["łódź".to_owned()]).as_deref(),
             Some(b("<b>ŁÓDŹ</b>").as_str())
         );
+        // a match at the start opens the tag first
+        assert_eq!(
+            highlight_markup("end", &["en".to_owned()]).as_deref(),
+            Some(b("<b>en</b>d").as_str())
+        );
         // a match at the very end closes the tag
         assert_eq!(
-            highlight_markup("end", &["nd".to_owned()]).as_deref(),
-            Some(b("e<b>nd</b>").as_str())
+            highlight_markup("fox", &["ox".to_owned()]).as_deref(),
+            Some(b("f<b>ox</b>").as_str())
         );
     }
 
