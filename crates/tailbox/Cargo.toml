@@ -8,14 +8,27 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
+[lib]
+name = "tailbox"
+path = "src/lib.rs"
+
+[[bin]]
+name = "tailbox"
+path = "src/main.rs"
+
 [dependencies]
 tailbox-core.workspace = true
 tailbox-mime.workspace = true
-tailbox-store.workspace = true
-tailbox-auth.workspace = true
-tailbox-sync.workspace = true
 gtk4.workspace = true
 libadwaita.workspace = true
+tokio.workspace = true
+async-channel.workspace = true
+async-trait.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tailbox-core = { workspace = true, features = ["test-fakes"] }
+tokio = { workspace = true, features = ["rt", "macros", "time", "test-util"] }
 
 [build-dependencies]
 glib-build-tools = "0.22"
