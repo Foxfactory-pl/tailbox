@@ -18,6 +18,7 @@
 )]
 
 mod app;
+pub mod compose_dialog;
 mod message_row;
 mod reader;
 mod screenshots;
