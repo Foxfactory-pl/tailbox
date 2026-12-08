@@ -208,6 +208,10 @@ mod tests {
         let (mut s, rx) = store();
         s.dispatch(Action::AccountsLoaded(vec![account("a", "Work")]));
         assert_eq!(s.snapshot().app.accounts.len(), 1);
+        assert!(matches!(
+            rx.try_recv().unwrap(),
+            Effect::LoadMore { before: None, .. }
+        ));
         assert_eq!(rx.try_recv().unwrap(), Effect::Sync(AccountId::new("a")));
         assert!(rx.try_recv().is_err());
     }

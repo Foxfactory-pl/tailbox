@@ -74,10 +74,21 @@ pub enum Action {
         messages: Vec<MessageSummary>,
         /// Messages that no longer exist on the server.
         removed: Vec<MessageId>,
-        /// The oldest message of the mailbox is now cached.
+        /// The oldest message of the mailbox is now cached. Informational only: whether a
+        /// list shows everything is decided by [`Action::PageLoaded`], because the cache can
+        /// hold rows the list has not loaded yet (for example after a restart).
         end_reached: bool,
         /// The messages are fresh arrivals (push/poll), not back-fill; may raise a notification.
         new_mail: bool,
+    },
+    /// A page of a view read from the local cache, answering [`Effect::LoadMore`].
+    PageLoaded {
+        /// The view that asked.
+        view: View,
+        /// Rows, newest first.
+        messages: Vec<MessageSummary>,
+        /// The cache has no older rows for this view.
+        end_reached: bool,
     },
     /// A sync failed.
     SyncFailed {
@@ -155,11 +166,12 @@ pub enum Action {
 pub enum Effect {
     /// Sync the headers of an account (coalesce duplicates).
     Sync(AccountId),
-    /// Fetch older headers of a view.
+    /// Read the next page of a view from the local cache; answer with
+    /// [`Action::PageLoaded`].
     LoadMore {
-        /// View whose list ended.
+        /// View to page.
         view: View,
-        /// Fetch messages older than this (the date of the last row), if known.
+        /// Rows older than this (the date of the last row); `None` for the first page.
         before: Option<Timestamp>,
     },
     /// Fetch and parse a message body; answer with `BodyFetched` or `BodyFailed`.

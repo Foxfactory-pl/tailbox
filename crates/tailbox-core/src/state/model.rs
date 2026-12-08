@@ -54,10 +54,14 @@ pub struct Selection {
 pub struct MessageList {
     /// Rows, newest first.
     pub items: Vec<MessageSummary>,
-    /// A sync or "load more" is in flight for this view.
+    /// A page from the local cache is being read for this view.
     pub loading: bool,
-    /// The oldest message of the mailbox is already in `items`.
+    /// The oldest cached message of the view is already in `items`.
     pub end_reached: bool,
+    /// The first page was requested from the local cache. Until then sync events do not add
+    /// rows (the page will contain them); afterwards they add rows inside the loaded window
+    /// (or newer) only, so paging further never skips cached rows.
+    pub paged: bool,
 }
 
 /// Total order of the message list: newest first, then descending id.
@@ -69,6 +73,22 @@ impl MessageList {
     /// Index of the row with this id.
     pub fn position(&self, id: &MessageId) -> Option<usize> {
         self.items.iter().position(|m| &m.id == id)
+    }
+
+    /// Keep only the rows a sync event may add: none before the first page is requested,
+    /// everything once the list is complete (or while the first page is still on its way),
+    /// otherwise rows that sort before (or at) the oldest loaded row.
+    pub(super) fn window(&self, incoming: &mut Vec<MessageSummary>) {
+        if !self.paged {
+            incoming.clear();
+            return;
+        }
+        if self.end_reached {
+            return;
+        }
+        if let Some(oldest) = self.items.last() {
+            incoming.retain(|m| row_order(m, oldest) != Ordering::Greater);
+        }
     }
 
     /// Insert or replace rows, keeping the list sorted and free of duplicates.

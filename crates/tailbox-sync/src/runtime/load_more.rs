@@ -2,12 +2,9 @@
 //! [runtime docs](super)).
 
 use crate::context::{EventSink, blocking};
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use tailbox_core::state::View;
-use tailbox_core::{
-    Account, AccountId, Action, MailRepository, MailboxRole, MessageSummary, PortResult, Timestamp,
-};
+use tailbox_core::{Account, Action, MailRepository, MessageSummary, PortResult, Timestamp};
 
 /// Rows strictly older than `before` delivered per `LoadMore`.
 pub const PAGE: u32 = 50;
@@ -51,26 +48,6 @@ pub(super) fn older_page(
     }
 }
 
-/// Inbox path of an account as the reducer sees it (override, else `INBOX`).
-fn inbox_path(account: &Account) -> String {
-    account
-        .special_folders
-        .iter()
-        .find(|(role, _)| *role == MailboxRole::Inbox)
-        .map_or_else(|| "INBOX".to_owned(), |(_, path)| path.clone())
-}
-
-fn synced(account: AccountId, mailbox: String, messages: Vec<MessageSummary>, end: bool) -> Action {
-    Action::HeadersSynced {
-        account,
-        mailbox,
-        messages,
-        removed: Vec::new(),
-        end_reached: end,
-        new_mail: false,
-    }
-}
-
 /// Read the page and emit the events.
 pub(super) async fn run(
     repo: Arc<dyn MailRepository>,
@@ -79,48 +56,32 @@ pub(super) async fn run(
     before: Option<Timestamp>,
     accounts: Vec<Account>,
 ) {
-    match view {
+    let page = match &view {
         View::Mailbox { account, path } => {
             let (a, p) = (account.clone(), path.clone());
-            let page =
-                blocking(move || older_page(|l, o| repo.messages(&a, &p, l, o), before)).await;
-            events.emit(match page {
-                Ok((rows, end)) => synced(account, path, rows, end),
-                Err(e) => Action::SyncFailed {
-                    account,
-                    error: e.to_string(),
-                },
-            });
+            blocking(move || older_page(|l, o| repo.messages(&a, &p, l, o), before)).await
         }
         View::Unified => {
-            match blocking(move || older_page(|l, o| repo.unified_inbox(l, o), before)).await {
-                Ok((rows, end)) => {
-                    let mut groups: BTreeMap<(AccountId, String), Vec<MessageSummary>> =
-                        BTreeMap::new();
-                    for m in rows {
-                        groups
-                            .entry((m.id.account.clone(), m.id.mailbox.clone()))
-                            .or_default()
-                            .push(m);
-                    }
-                    if end {
-                        for a in &accounts {
-                            groups.entry((a.id.clone(), inbox_path(a))).or_default();
-                        }
-                    }
-                    for ((account, mailbox), messages) in groups {
-                        events.emit(synced(account, mailbox, messages, end));
-                    }
-                }
-                Err(e) => {
-                    // One failure is enough for the reducer to stop the unified spinner.
-                    if let Some(a) = accounts.first() {
-                        events.emit(Action::SyncFailed {
-                            account: a.id.clone(),
-                            error: e.to_string(),
-                        });
-                    }
-                }
+            blocking(move || older_page(|l, o| repo.unified_inbox(l, o), before)).await
+        }
+    };
+    match page {
+        Ok((messages, end_reached)) => events.emit(Action::PageLoaded {
+            view,
+            messages,
+            end_reached,
+        }),
+        Err(e) => {
+            // Stops the list's spinner (the reducer clears `loading` of the account's lists).
+            let account = match view {
+                View::Mailbox { account, .. } => Some(account),
+                View::Unified => accounts.first().map(|a| a.id.clone()),
+            };
+            if let Some(account) = account {
+                events.emit(Action::SyncFailed {
+                    account,
+                    error: e.to_string(),
+                });
             }
         }
     }

@@ -275,6 +275,34 @@ impl Window {
             glib::Propagation::Stop
         });
         imp.message_list.add_controller(keys);
+
+        // Near the end of the list (or while the rows do not fill it), read the next page from
+        // the local cache. The reducer ignores the request while one is in flight.
+        if let Some(scroller) = imp
+            .message_list
+            .parent()
+            .and_downcast::<gtk::ScrolledWindow>()
+        {
+            let weak = self.downgrade();
+            let check = move |adj: &gtk::Adjustment| {
+                let Some(win) = weak.upgrade() else { return };
+                if adj.value() + 2.0 * adj.page_size() < adj.upper() {
+                    return;
+                }
+                let wants = win.ctx().dispatcher.with_snapshot(|s| {
+                    s.app.search.text.is_empty()
+                        && s.app
+                            .current_list()
+                            .is_some_and(|l| l.paged && !l.loading && !l.end_reached)
+                });
+                if wants {
+                    win.dispatch(Action::LoadMore);
+                }
+            };
+            let adj = scroller.vadjustment();
+            adj.connect_value_changed(check.clone());
+            adj.connect_upper_notify(check);
+        }
     }
 
     fn setup_sidebar(&self) {

@@ -622,26 +622,6 @@ fn seed_repo(env: &TestEnv, n: u32) {
     env.repo.upsert_messages(&rows).unwrap();
 }
 
-fn synced_rows(a: &Action) -> (String, Vec<u32>, bool) {
-    let Action::HeadersSynced {
-        account,
-        messages,
-        end_reached,
-        removed,
-        new_mail,
-        ..
-    } = a
-    else {
-        panic!("not HeadersSynced: {a:?}")
-    };
-    assert!(removed.is_empty() && !new_mail);
-    (
-        account.to_string(),
-        messages.iter().map(|m| m.id.uid).collect(),
-        *end_reached,
-    )
-}
-
 #[tokio::test(start_paused = true)]
 async fn load_more_pages_a_folder_and_the_unified_inbox() {
     let env = TestEnv::new();
@@ -653,38 +633,32 @@ async fn load_more_pages_a_folder_and_the_unified_inbox() {
         view: view.clone(),
         before: None,
     });
-    let a = h.ev.wait_for("page 1", |a| is_synced(a, "INBOX")).await;
-    let (_, uids, end) = synced_rows(&a);
-    assert_eq!(uids, (71..=120).rev().collect::<Vec<_>>());
+    let a = h.ev.wait_for("page 1", is_page).await;
+    let (v, rows, end) = page_rows(&a);
+    assert_eq!(v, view);
+    assert_eq!(uids(&rows), (71..=120).rev().collect::<Vec<_>>());
     assert!(!end);
     // Older than the last row (date 71 s): 71 again (same date), then 70..=21.
     h.apply(Effect::LoadMore {
         view: view.clone(),
         before: Some(Timestamp::from_secs(71)),
     });
-    let a = h.ev.wait_for("page 2", |a| is_synced(a, "INBOX")).await;
-    let (_, uids, end) = synced_rows(&a);
-    assert_eq!(uids, (21..=71).rev().collect::<Vec<_>>());
+    let a = h.ev.wait_for("page 2", is_page).await;
+    let (_, rows, end) = page_rows(&a);
+    assert_eq!(uids(&rows), (21..=71).rev().collect::<Vec<_>>());
     assert!(!end);
     h.apply(Effect::LoadMore {
         view,
         before: Some(Timestamp::from_secs(21)),
     });
-    let a = h.ev.wait_for("page 3", |a| is_synced(a, "INBOX")).await;
-    let (_, uids, end) = synced_rows(&a);
-    assert_eq!(uids.len(), 21);
+    let a = h.ev.wait_for("page 3", is_page).await;
+    let (_, rows, end) = page_rows(&a);
+    assert_eq!(rows.len(), 21);
     assert!(end);
 
-    // Unified, with account `acc` known: one event per account, end reached everywhere.
+    // Unified: one event for the view, rows of every account, newest first.
     h.env.connector.probe().set_offline(true);
     h.sync.add_account(wiring(&h.env));
-    let mut third = test_account();
-    third.id = AccountId::new("c");
-    third.special_folders = vec![(MailboxRole::Inbox, "Eingang".into())];
-    h.sync.add_account(AccountWiring {
-        account: third,
-        ..wiring(&h.env)
-    });
     h.ev.settle(ms(10)).await;
     let before = h.ev.seen.len();
     h.apply(Effect::LoadMore {
@@ -692,43 +666,50 @@ async fn load_more_pages_a_folder_and_the_unified_inbox() {
         before: Some(Timestamp::from_secs(10)),
     });
     h.ev.settle(ms(100)).await;
-    let events: Vec<(String, String, Vec<u32>, bool)> = h.ev.seen[before..]
-        .iter()
-        .filter_map(|a| match a {
-            Action::HeadersSynced { mailbox, .. } => {
-                let (acc, uids, end) = synced_rows(a);
-                Some((acc, mailbox.clone(), uids, end))
-            }
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        events,
-        vec![
-            ("acc".into(), "INBOX".into(), (1..=10).rev().collect(), true),
-            ("c".into(), "Eingang".into(), vec![], true),
-        ]
-    );
-    // The first unified page groups by account and is not the end.
+    let pages: Vec<_> = h.ev.seen[before..].iter().filter(|a| is_page(a)).collect();
+    assert_eq!(pages.len(), 1);
+    let (v, rows, end) = page_rows(pages[0]);
+    assert_eq!(v, View::Unified);
+    assert_eq!(uids(&rows), (1..=10).rev().collect::<Vec<_>>());
+    assert!(end);
     let before = h.ev.seen.len();
     h.apply(Effect::LoadMore {
         view: View::Unified,
         before: None,
     });
     h.ev.settle(ms(100)).await;
-    let events: Vec<(String, usize, bool)> = h.ev.seen[before..]
-        .iter()
-        .filter(|a| matches!(a, Action::HeadersSynced { .. }))
-        .map(|a| {
-            let (acc, uids, end) = synced_rows(a);
-            (acc, uids.len(), end)
-        })
-        .collect();
-    assert_eq!(
-        events,
-        vec![("acc".into(), 47, false), ("b".into(), 3, false)]
-    );
+    let pages: Vec<_> = h.ev.seen[before..].iter().filter(|a| is_page(a)).collect();
+    assert_eq!(pages.len(), 1);
+    let (_, rows, end) = page_rows(pages[0]);
+    assert_eq!(rows.len(), 50);
+    assert!(!end);
+    assert!(rows.iter().any(|(a, _)| a == "acc") && rows.iter().any(|(a, _)| a == "b"));
     h.shutdown().await;
+}
+
+fn is_page(a: &Action) -> bool {
+    matches!(a, Action::PageLoaded { .. })
+}
+
+/// View, `(account, uid)` rows and `end_reached` of a `PageLoaded`.
+fn page_rows(a: &Action) -> (View, Vec<(String, u32)>, bool) {
+    let Action::PageLoaded {
+        view,
+        messages,
+        end_reached,
+    } = a
+    else {
+        panic!("not PageLoaded: {a:?}")
+    };
+    let rows = messages
+        .iter()
+        .map(|m| (m.id.account.to_string(), m.id.uid))
+        .collect();
+    (view.clone(), rows, *end_reached)
+}
+
+fn uids(rows: &[(String, u32)]) -> Vec<u32> {
+    rows.iter().map(|(_, u)| *u).collect()
 }
 
 #[tokio::test(start_paused = true)]
