@@ -512,6 +512,17 @@ impl ImapPort for FakeImap {
         Ok(uidplus.then_some(uid))
     }
 
+    async fn fetch_flags(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Flags)>> {
+        self.probe
+            .enter(format!("UID FETCH {path} {} FLAGS", uid_list(uids)))?;
+        let s = lock(&self.state);
+        let f = s.folder(path)?;
+        Ok(uids
+            .iter()
+            .filter_map(|u| f.msgs.get(u).map(|m| (*u, m.flags)))
+            .collect())
+    }
+
     /// With QRESYNC on: flags changed since `modseq` plus `vanished` UIDs expunged after it.
     /// Without QRESYNC it behaves like the trait default (`vanished: None`).
     async fn fetch_changes_since(&self, path: &str, modseq: u64) -> PortResult<MailboxChanges> {
@@ -878,6 +889,87 @@ mod tests {
             &format!("UID FETCH INBOX FLAGS CHANGEDSINCE {ms} VANISHED")
         );
         assert!(s.fetch_changes_since("Nope", 0).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn flags_only_fetch() {
+        let s = server();
+        let a = s.add_message("INBOX", RAW, Flags::SEEN);
+        assert_eq!(
+            s.fetch_flags("INBOX", &[a, 42]).await.unwrap(),
+            vec![(a, Flags::SEEN)]
+        );
+        assert_eq!(s.commands(), [format!("UID FETCH INBOX {a},42 FLAGS")]);
+        assert!(s.fetch_flags("Nope", &[1]).await.is_err());
+    }
+
+    /// The trait defaults, exercised through a port that overrides nothing optional.
+    #[tokio::test]
+    async fn trait_defaults() {
+        struct Plain(FakeImap);
+        #[async_trait]
+        impl ImapPort for Plain {
+            async fn capabilities(&self) -> PortResult<Capabilities> {
+                self.0.capabilities().await
+            }
+            async fn list_mailboxes(&self) -> PortResult<Vec<RemoteMailbox>> {
+                self.0.list_mailboxes().await
+            }
+            async fn select(&self, p: &str) -> PortResult<MailboxStatus> {
+                self.0.select(p).await
+            }
+            async fn list_uids(&self, p: &str) -> PortResult<Vec<u32>> {
+                self.0.list_uids(p).await
+            }
+            async fn fetch_headers(&self, p: &str, u: &[u32]) -> PortResult<Vec<RemoteHeader>> {
+                self.0.fetch_headers(p, u).await
+            }
+            async fn fetch_flags_since(&self, p: &str, m: u64) -> PortResult<Vec<(u32, Flags)>> {
+                self.0.fetch_flags_since(p, m).await
+            }
+            async fn fetch_raw(&self, p: &str, u: u32) -> PortResult<Vec<u8>> {
+                self.0.fetch_raw(p, u).await
+            }
+            async fn fetch_text_parts(&self, p: &str, u: u32) -> PortResult<Vec<u8>> {
+                self.0.fetch_text_parts(p, u).await
+            }
+            async fn store_flags(&self, p: &str, u: &[u32], a: Flags, r: Flags) -> PortResult<()> {
+                self.0.store_flags(p, u, a, r).await
+            }
+            async fn move_messages(&self, p: &str, u: &[u32], d: &str) -> PortResult<()> {
+                self.0.move_messages(p, u, d).await
+            }
+            async fn expunge(&self, p: &str, u: &[u32]) -> PortResult<()> {
+                self.0.expunge(p, u).await
+            }
+            async fn append(&self, p: &str, f: Flags, r: &[u8]) -> PortResult<Option<u32>> {
+                self.0.append(p, f, r).await
+            }
+        }
+        let s = server();
+        let a = s.add_message("INBOX", RAW, Flags::DRAFT);
+        let p = Plain(s.clone());
+        assert_eq!(
+            p.fetch_flags("INBOX", &[a]).await.unwrap(),
+            vec![(a, Flags::DRAFT)]
+        );
+        let c = p.fetch_changes_since("INBOX", 0).await.unwrap();
+        assert_eq!(c.flags, vec![(a, Flags::DRAFT)]);
+        assert_eq!(c.vanished, None);
+        assert!(p.gmail_message_ids("INBOX", &[a]).await.is_err());
+        assert!(p.gmail_remove_labels("INBOX", &[a], &[]).await.is_err());
+        // the delegated calls are covered too
+        assert!(p.capabilities().await.is_ok() && p.list_mailboxes().await.is_ok());
+        assert!(p.select("INBOX").await.is_ok() && p.list_uids("INBOX").await.is_ok());
+        assert!(
+            p.fetch_raw("INBOX", a).await.is_ok() && p.fetch_text_parts("INBOX", a).await.is_ok()
+        );
+        p.store_flags("INBOX", &[a], Flags::SEEN, Flags::EMPTY)
+            .await
+            .unwrap();
+        assert!(p.append("INBOX", Flags::EMPTY, RAW).await.is_ok());
+        p.move_messages("INBOX", &[a], "Trash").await.unwrap();
+        p.expunge("Trash", &[1]).await.unwrap();
     }
 
     #[tokio::test]

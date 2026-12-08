@@ -213,6 +213,19 @@ pub trait ImapPort: Send + Sync {
     /// `APPEND` a raw message; returns the new UID when the server reports it.
     async fn append(&self, path: &str, flags: Flags, raw: &[u8]) -> PortResult<Option<u32>>;
 
+    /// `(uid, flags)` of the given UIDs (`UID FETCH set (FLAGS)`): the chunked fallback for
+    /// servers without CONDSTORE. Missing UIDs are skipped.
+    ///
+    /// The default uses [`ImapPort::fetch_headers`]; adapters override it with a flags-only fetch.
+    async fn fetch_flags(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Flags)>> {
+        Ok(self
+            .fetch_headers(path, uids)
+            .await?
+            .into_iter()
+            .map(|h| (h.uid, h.flags))
+            .collect())
+    }
+
     /// Flag changes and (with QRESYNC) expunges since `modseq`.
     ///
     /// The default asks [`ImapPort::fetch_flags_since`] and reports `vanished: None`;
