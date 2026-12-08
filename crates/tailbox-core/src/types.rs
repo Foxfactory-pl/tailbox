@@ -11,7 +11,9 @@ use std::fmt;
 /// use tailbox_core::Timestamp;
 /// assert_eq!(Timestamp::from_secs(2).as_millis(), 2000);
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 pub struct Timestamp(pub i64);
 
 impl Timestamp {
@@ -32,6 +34,7 @@ impl Timestamp {
         self.0.div_euclid(1000)
     }
     /// This instant moved forward by `ms` milliseconds.
+    #[must_use]
     pub const fn plus_millis(self, ms: i64) -> Self {
         Self(self.0 + ms)
     }
@@ -80,7 +83,7 @@ pub struct ServerCfg {
     pub security: Security,
 }
 
-/// OAuth2 provider.
+/// `OAuth2` provider.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum OAuthProvider {
@@ -96,7 +99,7 @@ pub enum OAuthProvider {
 pub enum AuthKind {
     /// Password or app password stored in the secret store.
     Password,
-    /// OAuth2 with refresh token in the secret store.
+    /// `OAuth2` with refresh token in the secret store.
     OAuth2(OAuthProvider),
 }
 
@@ -188,7 +191,14 @@ pub struct Mailbox {
 impl Mailbox {
     /// A mailbox with no sync state yet.
     pub fn new(account: AccountId, path: impl Into<String>, role: MailboxRole) -> Self {
-        Self { account, path: path.into(), role, uidvalidity: 0, uidnext: 0, highestmodseq: None }
+        Self {
+            account,
+            path: path.into(),
+            role,
+            uidvalidity: 0,
+            uidnext: 0,
+            highestmodseq: None,
+        }
     }
 }
 
@@ -208,7 +218,12 @@ pub struct MessageId {
 impl MessageId {
     /// Build an id.
     pub fn new(account: AccountId, mailbox: impl Into<String>, uidvalidity: u32, uid: u32) -> Self {
-        Self { account, mailbox: mailbox.into(), uidvalidity, uid }
+        Self {
+            account,
+            mailbox: mailbox.into(),
+            uidvalidity,
+            uid,
+        }
     }
 }
 
@@ -224,11 +239,17 @@ pub struct Address {
 impl Address {
     /// Address without a display name.
     pub fn new(email: impl Into<String>) -> Self {
-        Self { name: None, email: email.into() }
+        Self {
+            name: None,
+            email: email.into(),
+        }
     }
     /// Address with a display name.
     pub fn named(name: impl Into<String>, email: impl Into<String>) -> Self {
-        Self { name: Some(name.into()), email: email.into() }
+        Self {
+            name: Some(name.into()),
+            email: email.into(),
+        }
     }
     /// Name if present, otherwise the e-mail.
     pub fn display(&self) -> &str {

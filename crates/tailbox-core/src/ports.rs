@@ -6,8 +6,7 @@
 
 use crate::search::SearchQuery;
 use crate::{
-    Flags, Mailbox, MailboxRole, MessageId, MessageSummary, OpId, PendingOp, PortResult,
-    Timestamp,
+    Flags, Mailbox, MailboxRole, MessageId, MessageSummary, OpId, PendingOp, PortResult, Timestamp,
 };
 use async_trait::async_trait;
 use std::fmt;
@@ -48,7 +47,7 @@ pub trait Clock: Send + Sync {
 pub enum SecretKind {
     /// IMAP/SMTP password or app password.
     Password,
-    /// OAuth2 refresh token.
+    /// `OAuth2` refresh token.
     RefreshToken,
 }
 
@@ -91,7 +90,7 @@ pub enum Credentials {
     },
 }
 
-/// Produces credentials for one account, refreshing OAuth2 tokens as needed.
+/// Produces credentials for one account, refreshing `OAuth2` tokens as needed.
 #[async_trait]
 pub trait AuthProvider: Send + Sync {
     /// Current valid credentials.
@@ -190,7 +189,13 @@ pub trait ImapPort: Send + Sync {
     /// Only the text parts of a message (for indexing); never attachment bytes.
     async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>>;
     /// Add and remove flags on UIDs.
-    async fn store_flags(&self, path: &str, uids: &[u32], add: Flags, remove: Flags) -> PortResult<()>;
+    async fn store_flags(
+        &self,
+        path: &str,
+        uids: &[u32],
+        add: Flags,
+        remove: Flags,
+    ) -> PortResult<()>;
     /// `UID MOVE` (or COPY + delete fallback) to `dest`.
     async fn move_messages(&self, path: &str, uids: &[u32], dest: &str) -> PortResult<()>;
     /// Permanently remove UIDs (`\Deleted` + `UID EXPUNGE`).
@@ -240,8 +245,13 @@ pub trait MailRepository: Send + Sync {
     /// Insert or replace message summaries.
     fn upsert_messages(&self, messages: &[MessageSummary]) -> PortResult<()>;
     /// One page of a folder.
-    fn messages(&self, account: &crate::AccountId, mailbox: &str, limit: u32, offset: u32)
-        -> PortResult<Vec<MessageSummary>>;
+    fn messages(
+        &self,
+        account: &crate::AccountId,
+        mailbox: &str,
+        limit: u32,
+        offset: u32,
+    ) -> PortResult<Vec<MessageSummary>>;
     /// One page of the unified inbox (all accounts' `Inbox`-role folders).
     fn unified_inbox(&self, limit: u32, offset: u32) -> PortResult<Vec<MessageSummary>>;
     /// Fetch summaries by id (missing ids are skipped; order of `ids` is kept).
@@ -257,9 +267,18 @@ pub trait MailRepository: Send + Sync {
     /// Unread count per `(account, mailbox)`.
     fn unread_counts(&self) -> PortResult<Vec<(crate::AccountId, String, u32)>>;
     /// Read the index checkpoint of a folder.
-    fn checkpoint(&self, account: &crate::AccountId, mailbox: &str) -> PortResult<Option<IndexCheckpoint>>;
+    fn checkpoint(
+        &self,
+        account: &crate::AccountId,
+        mailbox: &str,
+    ) -> PortResult<Option<IndexCheckpoint>>;
     /// Write the index checkpoint of a folder.
-    fn set_checkpoint(&self, account: &crate::AccountId, mailbox: &str, cp: IndexCheckpoint) -> PortResult<()>;
+    fn set_checkpoint(
+        &self,
+        account: &crate::AccountId,
+        mailbox: &str,
+        cp: IndexCheckpoint,
+    ) -> PortResult<()>;
     /// Persist a pending operation (insert or replace by id).
     fn save_op(&self, op: &PendingOp) -> PortResult<()>;
     /// All pending operations, oldest first.
@@ -312,4 +331,3 @@ pub trait BodyCache: Send + Sync {
     /// Current total size in bytes.
     fn size_bytes(&self) -> PortResult<u64>;
 }
-

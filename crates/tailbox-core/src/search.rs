@@ -2,7 +2,7 @@
 
 use crate::Timestamp;
 
-/// A parsed search query. All filters are ANDed.
+/// A parsed search query. All filters are combined with AND.
 ///
 /// Produced by [`parse_query`]; executed by `SearchIndex` implementations.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

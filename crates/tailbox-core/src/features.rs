@@ -1,9 +1,12 @@
+use serde::{Deserialize, Serialize};
+
 /// Optional behaviours that the user can switch on in Settings.
 ///
 /// The `Default` implementation is the contract from DESIGN.md §1.1: only desktop
 /// notifications and the folder tree are on; everything else stays hidden until
 /// the user enables it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 #[allow(clippy::struct_excessive_bools)] // one bool per independent user toggle
 pub struct FeatureFlags {
     /// Group messages into conversations.
