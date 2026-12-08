@@ -349,13 +349,13 @@ mod tests {
                 })
                 .unwrap();
         }
-        repo.delete_messages(&[a.id.clone()]).unwrap();
+        repo.delete_messages(std::slice::from_ref(&a.id)).unwrap();
         assert!(!index.contains(&a.id) && index.contains(&b.id));
         repo.reset_mailbox(&acct("a"), "INBOX").unwrap();
         assert!(!index.contains(&b.id) && index.contains(&c.id));
         // without a linked index nothing else is touched
         FakeRepository::new()
-            .delete_messages(&[c.id.clone()])
+            .delete_messages(std::slice::from_ref(&c.id))
             .unwrap();
         assert!(index.contains(&c.id));
     }
