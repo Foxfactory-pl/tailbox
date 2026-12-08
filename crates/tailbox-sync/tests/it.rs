@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tailbox_core::testing::FakeAuthProvider;
 use tailbox_core::{
-    Credentials, Envelope, Flags, ImapPort, MailboxRole, Secret, Security, ServerCfg, SmtpPort,
+    Credentials, Envelope, Flags, MailboxRole, Secret, Security, ServerCfg, SmtpPort,
 };
 use tailbox_sync::connect::{IdleEvent, ImapConnector};
 use tailbox_sync::imap::{TlsImapConnector, certs_from_pem};
