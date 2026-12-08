@@ -1,6 +1,6 @@
 //! Pure checks for `cargo xtask package` (the process-spawning part lives in `main.rs`).
 
-/// The version of the newest `<release>` in AppStream metainfo XML (the first one listed).
+/// The version of the newest `<release>` in `AppStream` metainfo XML (the first one listed).
 pub(crate) fn latest_release_version(metainfo: &str) -> Option<String> {
     let start = metainfo.find("<release ")?;
     let tag = &metainfo[start..metainfo[start..].find('>').map(|e| start + e)?];
@@ -76,7 +76,7 @@ mod tests {
         let t = "[workspace.package]\nversion = \"0.2.0\"\n";
         let fp = "pl.foxfactory.Tailbox.desktop pl.foxfactory.Tailbox.metainfo.xml \
                   pl.foxfactory.Tailbox.svg cargo-sources.json";
-        assert!(check_consistency(t, META, fp).is_empty());
+        assert_eq!(check_consistency(t, META, fp), Vec::<String>::new());
         let old = "[workspace.package]\nversion = \"0.3.0\"\n";
         assert_eq!(check_consistency(old, META, fp).len(), 1);
         assert_eq!(check_consistency(t, "<c/>", fp).len(), 1);

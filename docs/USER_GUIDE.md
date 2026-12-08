@@ -142,3 +142,34 @@ Each is a switch in Settings, hidden or off until enabled.
 | "Sign-in timed out after 300 s" | The browser redirect never arrived (tab closed, wrong browser profile, firewall blocking 127.0.0.1). Start the sign-in again. |
 | "keyring: ..." error, or no password prompt | The keyring is locked or no Secret Service is running. Unlock "Login" in Seahorse (or log out and in again) and retry. |
 | Password rejected but correct | Provider needs an app password or IMAP enabled (Gmail, Yahoo, iCloud, Polish providers). See the sections above. |
+
+## Preferences (M7)
+
+Open **Preferences** from the main menu (☰) or with `Ctrl+,`. Changes apply at once and are saved to `config.toml`; there is no Save button.
+
+| Page | What is there |
+|---|---|
+| Accounts | The configured accounts and **Add Account…** |
+| Appearance | Color scheme (follow system, light, dark), animations, the folder tree |
+| Reading | Stars, message priority, conversation threading; HTML mail: the rich HTML view and remote images |
+| Advanced | Desktop notifications, single-key shortcuts, read receipts, HTML compose, signatures, and the message cache size |
+
+Optional features are **off** until you switch them on (only desktop notifications and the folder tree start on). A switch that is greyed out explains why: *Not available yet* means the feature is not implemented in this version, *needs the webkit feature* means this build has no rich HTML view, and *Load remote images* waits for the rich HTML view. Turning on **Message priority** shows "High priority" or "Low priority" above the subject of such messages. **Single-key shortcuts** enables `j k e # ! u /` (see Keyboard shortcuts).
+
+The message cache size and the notification switch's effect on the background connection apply after restarting Tailbox; everything else applies immediately. `--color-scheme light|dark` on the command line overrides the saved color scheme for that run.
+
+### Rich HTML view
+
+Mail is shown as plain text by default. Packages built with the `webkit` feature add **Reading → Rich HTML view**. When it is on and a message has an HTML part, that part is cleaned first (scripts, styles, forms and trackers are removed) and shown in a sandboxed WebKit view: JavaScript is off, nothing is stored on disk, links open in your default browser, and remote images are blocked unless you also turn on **Load remote images**. The view exists only while such a message is open, so it costs no memory otherwise (about 100 MB while open).
+
+## Installing (M7)
+
+**Ubuntu 24.04 and newer (.deb).** In a local terminal, in the folder with the file:
+
+```bash
+sudo apt install ./tailbox_0.1.0-1_amd64.deb
+```
+
+`apt` installs the dependencies (GTK 4, libadwaita) and the keyring support. Start **Tailbox** from the application menu or run `tailbox`. Remove it with `sudo apt remove tailbox`; your mail settings in `~/.config/tailbox` and data in `~/.local/share/tailbox` stay.
+
+**Flatpak** (other distributions). See [PACKAGING.md](PACKAGING.md): the manifest is in the repository; a Flathub submission has not been made yet.

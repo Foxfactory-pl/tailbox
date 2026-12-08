@@ -93,7 +93,7 @@ fn smoke() -> Result<(), String> {
     }
 }
 
-/// Validate the AppStream metainfo and the desktop file with the distro tools, and check that
+/// Validate the `AppStream` metainfo and the desktop file with the distro tools, and check that
 /// metainfo, workspace version and Flatpak manifest agree.
 fn package_check() -> Result<(), String> {
     let root = workspace_root();

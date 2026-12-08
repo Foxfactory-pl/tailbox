@@ -114,3 +114,11 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
   throw-away CA in `target/it/certs`, starts `tests/it/docker-compose.yml`, runs them with the
   nextest profile `it` (generous timeouts) and stops the containers. See
   [tests/it/README.md](../tests/it/README.md).
+
+## M7 specifics (preferences and packaging)
+
+- `vm::prefs` tests: every `Toggle` has exactly one row, rows mirror the flags, `apply_toggle` changes exactly one flag, unavailable rows are disabled and ignored, scheme/cache index mapping. `vm::reader` tests cover the priority label and the HTML gating (off by default, sanitized, remote images blocked). `tailbox-core` has the `FeatureFlags::default()` snapshot test (acceptance criterion: every optional feature off).
+- `prefs_store` tests run `ConfigStore` over `MemoryConfigFile`, including a failing write.
+- `ui/widgets/prefs.rs` and `html_view.rs` are GTK glue and excluded like the other widgets; they are exercised by `--screenshots` (`prefs-light.png`, `prefs-dark.png`).
+- The `webkit` feature is not in the default build or tests. CI additionally runs `cargo clippy -p tailbox --all-targets --features webkit -- -D warnings`; locally that needs `sudo apt install libwebkitgtk-6.0-dev`.
+- Packaging checks: `cargo xtask package-check` (metainfo vs workspace version, `appstreamcli validate --no-net`, `desktop-file-validate`; needs `sudo apt install appstream desktop-file-utils`). The install tests on clean Ubuntu images are manual Docker runs, see [PACKAGING.md](PACKAGING.md).

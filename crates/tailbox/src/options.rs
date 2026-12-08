@@ -16,6 +16,7 @@ pub enum Scheme {
 
 /// What the user asked for on the command line.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[allow(clippy::struct_excessive_bools)] // one bool per command-line switch
 pub struct Options {
     /// Use the in-memory demo backend (`--demo` or `TAILBOX_DEMO=1`).
     pub demo: bool,
