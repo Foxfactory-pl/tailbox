@@ -176,6 +176,7 @@ impl Window {
                     .dispatcher
                     .with_snapshot(|s| s.app.settings.single_key_shortcuts),
                 text_focus: win.text_has_focus(),
+                body_focus: win.body_has_focus(),
                 dialog_open: win.visible_dialog().is_some(),
             };
             match intent(press, ctx) {
@@ -187,6 +188,13 @@ impl Window {
             }
         });
         self.add_controller(keys);
+    }
+
+    /// The focus is inside the reader's HTML body view (which handles `Ctrl+A` itself).
+    fn body_has_focus(&self) -> bool {
+        gtk::prelude::GtkWindowExt::focus(self).is_some_and(|w| {
+            w.is::<webkit6::WebView>() || w.ancestor(webkit6::WebView::static_type()).is_some()
+        })
     }
 
     fn text_has_focus(&self) -> bool {
