@@ -322,14 +322,17 @@ fn headers_synced_ignores_unknown_account_and_foreign_rows() {
     assert!(items(&s).is_empty());
 }
 
+/// `SelectMessages` anchored at the first id.
+fn sel_many(ids: Vec<MessageId>) -> Action {
+    let anchor = ids.first().cloned();
+    Action::SelectMessages { ids, anchor }
+}
+
 #[test]
 fn headers_synced_removes_vanished_messages_and_closes_reader() {
     let mut s = loaded(3);
     reduce(&mut s, Action::SelectMessage(Some(inbox("a", 2))));
-    reduce(
-        &mut s,
-        Action::SelectMessages(vec![inbox("a", 1), inbox("a", 3)]),
-    );
+    reduce(&mut s, sel_many(vec![inbox("a", 1), inbox("a", 3)]));
     reduce(&mut s, Action::SelectMessage(Some(inbox("a", 2))));
     s.selection.multi = vec![inbox("a", 1)];
     s.search.results = vec![inbox("a", 1), inbox("a", 3)];
@@ -664,17 +667,85 @@ fn deselect_and_multi_select() {
 
     reduce(
         &mut s,
-        Action::SelectMessages(vec![inbox("a", 1), inbox("a", 2), inbox("a", 1)]),
+        sel_many(vec![inbox("a", 1), inbox("a", 2), inbox("a", 1)]),
     );
     assert_eq!(s.selection.multi, vec![inbox("a", 1), inbox("a", 2)]);
     assert_eq!(s.reader, Reader::None);
 
-    let fx = reduce(&mut s, Action::SelectMessages(vec![inbox("a", 3)]));
+    let fx = reduce(&mut s, sel_many(vec![inbox("a", 3)]));
     assert_eq!(fx, vec![Effect::FetchBody(inbox("a", 3))]);
     assert!(s.selection.multi.is_empty());
 
-    reduce(&mut s, Action::SelectMessages(vec![]));
+    reduce(&mut s, sel_many(vec![]));
     assert_eq!(s.selection.message, None);
+}
+
+#[test]
+fn anchor_follows_the_selection() {
+    let mut s = loaded(4);
+    reduce(&mut s, Action::SelectMessage(Some(inbox("a", 2))));
+    assert_eq!(s.selection.anchor, Some(inbox("a", 2)));
+
+    reduce(
+        &mut s,
+        Action::SelectMessages {
+            ids: vec![inbox("a", 1), inbox("a", 2), inbox("a", 3)],
+            anchor: Some(inbox("a", 3)),
+        },
+    );
+    assert_eq!(s.selection.anchor, Some(inbox("a", 3)));
+
+    // One id opens the message and keeps the given anchor.
+    reduce(
+        &mut s,
+        Action::SelectMessages {
+            ids: vec![inbox("a", 1)],
+            anchor: Some(inbox("a", 1)),
+        },
+    );
+    assert_eq!(s.selection.message, Some(inbox("a", 1)));
+    assert_eq!(s.selection.anchor, Some(inbox("a", 1)));
+
+    reduce(&mut s, Action::SelectMessage(None));
+    assert_eq!(s.selection.anchor, None);
+
+    reduce(&mut s, Action::SelectMessage(Some(inbox("a", 2))));
+    reduce(
+        &mut s,
+        Action::SelectView(View::mailbox(AccountId::new("a"), "INBOX")),
+    );
+    assert_eq!(s.selection.anchor, None);
+}
+
+#[test]
+fn anchor_is_cleared_when_its_row_is_removed() {
+    let mut s = loaded(3);
+    reduce(&mut s, sel_many(vec![inbox("a", 1), inbox("a", 2)]));
+    assert_eq!(s.selection.anchor, Some(inbox("a", 1)));
+    reduce(&mut s, op(OpKind::Archive, vec![inbox("a", 3)], 0));
+    assert_eq!(s.selection.anchor, Some(inbox("a", 1)));
+    reduce(&mut s, op(OpKind::Archive, vec![inbox("a", 1)], 0));
+    assert_eq!(s.selection.anchor, None);
+    assert_eq!(s.selection.multi, vec![inbox("a", 2)]);
+}
+
+#[test]
+fn anchor_is_cleared_when_sync_removes_its_row() {
+    let mut s = loaded(3);
+    reduce(&mut s, sel_many(vec![inbox("a", 1), inbox("a", 3)]));
+    s.selection.anchor = Some(inbox("a", 1));
+    reduce(
+        &mut s,
+        Action::HeadersSynced {
+            account: AccountId::new("a"),
+            mailbox: "INBOX".into(),
+            messages: vec![],
+            removed: vec![inbox("a", 1)],
+            end_reached: false,
+            new_mail: false,
+        },
+    );
+    assert_eq!(s.selection.anchor, None);
 }
 
 #[test]
@@ -682,10 +753,7 @@ fn hidden_messages_cannot_be_selected() {
     let mut s = loaded(3);
     reduce(&mut s, op(OpKind::Delete, vec![inbox("a", 2)], 0));
     assert!(reduce(&mut s, Action::SelectMessage(Some(inbox("a", 2)))).is_empty());
-    reduce(
-        &mut s,
-        Action::SelectMessages(vec![inbox("a", 2), inbox("a", 3)]),
-    );
+    reduce(&mut s, sel_many(vec![inbox("a", 2), inbox("a", 3)]));
     assert_eq!(s.selection.message, Some(inbox("a", 3)));
 }
 
@@ -1012,10 +1080,7 @@ fn removed_selection_is_closed() {
         (s.selection.message.clone(), s.reader.clone()),
         (None, Reader::None)
     );
-    reduce(
-        &mut s,
-        Action::SelectMessages(vec![inbox("a", 1), inbox("a", 3)]),
-    );
+    reduce(&mut s, sel_many(vec![inbox("a", 1), inbox("a", 3)]));
     reduce(&mut s, op(OpKind::Archive, vec![inbox("a", 3)], 0));
     assert_eq!(s.selection.multi, vec![inbox("a", 1)]);
 }
@@ -1693,7 +1758,7 @@ fn any_action() -> impl Strategy<Value = Action> {
     prop_oneof![
         3 => any_view().prop_map(Action::SelectView),
         3 => prop::option::of(any_id()).prop_map(Action::SelectMessage),
-        1 => ids().prop_map(Action::SelectMessages),
+        1 => (ids(), prop::option::of(any_id())).prop_map(|(ids, anchor)| Action::SelectMessages { ids, anchor }),
         1 => Just(Action::LoadMore),
         8 => (any_kind(), ids(), secs.clone()).prop_map(|(kind, targets, s)| op(kind, targets, s)),
         4 => (0u64..8).prop_map(|n| Action::Undo(OpId(n))),

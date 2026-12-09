@@ -176,6 +176,7 @@ impl Window {
                     .dispatcher
                     .with_snapshot(|s| s.app.settings.single_key_shortcuts),
                 text_focus: win.text_has_focus(),
+                body_focus: win.body_has_focus(),
                 dialog_open: win.visible_dialog().is_some(),
             };
             match intent(press, ctx) {
@@ -189,6 +190,17 @@ impl Window {
         self.add_controller(keys);
     }
 
+    /// The focus is in the reader's HTML view or in a selectable label (the plain-text body and
+    /// the headers): there `Ctrl+A` selects the text, for copying.
+    fn body_has_focus(&self) -> bool {
+        gtk::prelude::GtkWindowExt::focus(self).is_some_and(|w| {
+            w.ancestor(webkit6::WebView::static_type()).is_some()
+                || w.ancestor(gtk::Label::static_type())
+                    .and_downcast::<gtk::Label>()
+                    .is_some_and(|l| l.is_selectable())
+        })
+    }
+
     fn text_has_focus(&self) -> bool {
         gtk::prelude::GtkWindowExt::focus(self).is_some_and(|w| {
             w.is::<gtk::Text>() || w.is::<gtk::TextView>() || w.is::<gtk::Editable>()
@@ -200,6 +212,15 @@ impl Window {
             Intent::Mail(a) => self.perform_on_selection(a),
             Intent::Undo => self.undo_latest(),
             Intent::Compose(cmd) => self.open_compose(cmd),
+            Intent::SelectAll => {
+                let all = self
+                    .ctx()
+                    .dispatcher
+                    .with_snapshot(crate::vm::selection::select_all);
+                if let Some(a) = all {
+                    self.dispatch(a);
+                }
+            }
             Intent::Select(delta) => self.select_neighbour(delta),
             Intent::Search => {
                 if let Some(search) = self.imp().search.get() {
@@ -229,10 +250,15 @@ impl Window {
 
     fn show_row_menu(&self, frame: &RowFrame, x: f64, y: f64) {
         let Some(id) = frame.id() else { return };
+        // Inside a multi selection the menu acts on all of it, else on this row only.
+        let targets = self
+            .ctx()
+            .dispatcher
+            .with_snapshot(|s| crate::vm::selection::menu_targets(s, &id));
         let available = self
             .ctx()
             .dispatcher
-            .with_snapshot(|s| actions::available(s, std::slice::from_ref(&id)));
+            .with_snapshot(|s| actions::available(s, &targets));
         if available.is_empty() {
             return;
         }
@@ -248,10 +274,10 @@ impl Window {
             section.append(Some(a.label()), Some(&format!("row.{}", a.name())));
             let action = gio::SimpleAction::new(a.name(), None);
             let weak = self.downgrade();
-            let id = id.clone();
+            let targets = targets.clone();
             action.connect_activate(move |_, _| {
                 if let Some(w) = weak.upgrade() {
-                    w.perform(a, std::slice::from_ref(&id));
+                    w.perform(a, &targets);
                 }
             });
             group.add_action(&action);
