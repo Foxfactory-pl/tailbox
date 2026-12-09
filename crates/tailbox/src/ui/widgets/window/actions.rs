@@ -190,10 +190,14 @@ impl Window {
         self.add_controller(keys);
     }
 
-    /// The focus is inside the reader's HTML body view (which handles `Ctrl+A` itself).
+    /// The focus is in the reader's HTML view or in a selectable label (the plain-text body and
+    /// the headers): there `Ctrl+A` selects the text, for copying.
     fn body_has_focus(&self) -> bool {
         gtk::prelude::GtkWindowExt::focus(self).is_some_and(|w| {
-            w.is::<webkit6::WebView>() || w.ancestor(webkit6::WebView::static_type()).is_some()
+            w.ancestor(webkit6::WebView::static_type()).is_some()
+                || w.ancestor(gtk::Label::static_type())
+                    .and_downcast::<gtk::Label>()
+                    .is_some_and(|l| l.is_selectable())
         })
     }
 

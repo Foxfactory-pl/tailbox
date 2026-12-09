@@ -71,7 +71,7 @@ pub struct KeyContext {
     pub single_key: bool,
     /// A text entry or text view has the keyboard focus.
     pub text_focus: bool,
-    /// The reader's message body (the HTML view) has the keyboard focus: `Ctrl+A` selects its
+    /// The reader's message body (the HTML view or a selectable label) has the keyboard focus: `Ctrl+A` selects its
     /// text there, for copying.
     pub body_focus: bool,
     /// A dialog (compose, setup, confirmation) is open over the window.
