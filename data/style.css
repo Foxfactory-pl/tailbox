@@ -71,6 +71,10 @@ listview.message-list { background: none; }
 
 listview.message-list > row { padding: 0; background: none; }
 
+/* The selection highlight is the cursor: Tailbox moves it itself (arrow keys, j/k, removals), so
+   GTK's focus ring would stay on an old row and look like a second selection. */
+listview.message-list > row:focus-visible { outline: none; }
+
 .message-row {
   margin: 2px 8px;
   border-radius: 10px;
