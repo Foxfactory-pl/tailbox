@@ -17,6 +17,7 @@ pub mod notify;
 pub mod prefs;
 pub mod reader;
 pub mod search;
+pub mod selection;
 pub mod setup;
 pub mod shortcuts;
 pub mod sidebar;

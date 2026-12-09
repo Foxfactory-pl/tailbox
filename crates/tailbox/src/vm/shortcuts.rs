@@ -6,6 +6,7 @@
 //! | `Ctrl+N`, `Ctrl+R`, `Ctrl+Shift+R`, `Ctrl+L` | compose, reply, reply all, forward | always (not while a dialog is open) |
 //! | `Delete` | delete | not while a text field has focus |
 //! | `Ctrl+Z` | undo the newest undoable action | not while a text field has focus (it undoes typing there) |
+//! | `Ctrl+A` | select every loaded message | not while a text field has focus (it selects text there) |
 //! | `e`, `#`, `!`, `u` | archive, delete, spam, mark unread | only with [`FeatureFlags::single_key_shortcuts`](tailbox_core::FeatureFlags), not in a text field |
 //! | `j`, `k`, `/` | next, previous message, search | same as above |
 //!
@@ -83,6 +84,8 @@ pub enum Intent {
     Undo,
     /// Open the compose dialog.
     Compose(ComposeCommand),
+    /// Select every loaded message of the list.
+    SelectAll,
     /// Open the message `n` rows away.
     Select(i32),
     /// Focus the search.
@@ -103,6 +106,9 @@ pub fn intent(press: KeyPress, ctx: KeyContext) -> Option<Intent> {
         }
         if c.eq_ignore_ascii_case(&'f') && !press.shift {
             return Some(Intent::Search);
+        }
+        if c.eq_ignore_ascii_case(&'a') && !press.shift && !ctx.text_focus {
+            return Some(Intent::SelectAll);
         }
         let undo = c.eq_ignore_ascii_case(&'z') && !press.shift && !ctx.text_focus;
         return undo.then_some(Intent::Undo);
@@ -180,6 +186,22 @@ mod tests {
     }
 
     #[test]
+    fn ctrl_a_selects_all_outside_text_fields() {
+        for ctx in [ON, OFF] {
+            assert_eq!(
+                intent(KeyPress::ctrl(Key::Char('a')), ctx),
+                Some(Intent::SelectAll)
+            );
+        }
+        let shifted = KeyPress {
+            shift: true,
+            ..KeyPress::ctrl(Key::Char('A'))
+        };
+        assert_eq!(intent(shifted, OFF), None);
+        assert_eq!(intent(ch('a'), ON), None);
+    }
+
+    #[test]
     fn single_keys_need_the_flag() {
         for c in ['e', '#', '!', 'u', 'j', 'k', '/'] {
             assert_eq!(intent(ch(c), OFF), None, "{c} fired with the flag off");
@@ -227,6 +249,7 @@ mod tests {
         }
         assert_eq!(intent(KeyPress::plain(Key::Delete), typing), None);
         assert_eq!(intent(KeyPress::ctrl(Key::Char('z')), typing), None);
+        assert_eq!(intent(KeyPress::ctrl(Key::Char('a')), typing), None);
         assert_eq!(
             intent(KeyPress::ctrl(Key::Char('n')), typing),
             Some(Intent::Compose(ComposeCommand::New))
