@@ -27,6 +27,32 @@ pub async fn timeout<F: Future>(d: Duration, f: F) -> Option<F::Output> {
     tokio::time::timeout(d, f).await.ok()
 }
 
+/// A point in (virtual) time, for loops that wait for a message but only until a deadline.
+///
+/// ```
+/// # #[tokio::main(flavor = "current_thread", start_paused = true)]
+/// # async fn main() {
+/// use std::time::Duration;
+/// use tailbox_sync::time::Deadline;
+/// let at = Deadline::after(Duration::from_millis(100));
+/// assert_eq!(at.timeout(std::future::pending::<()>()).await, None);
+/// # }
+/// ```
+#[derive(Debug, Clone, Copy)]
+pub struct Deadline(Instant);
+
+impl Deadline {
+    /// The moment `d` from now.
+    pub fn after(d: Duration) -> Self {
+        Self(Instant::now() + d)
+    }
+
+    /// Run `f` until this deadline. `None` means the deadline came first.
+    pub async fn timeout<F: Future>(self, f: F) -> Option<F::Output> {
+        tokio::time::timeout_at(self.0, f).await.ok()
+    }
+}
+
 /// A [`Clock`] that follows tokio's clock from a fixed starting [`Timestamp`].
 ///
 /// Production code may use it with the real wall-clock start (read once by the app through
