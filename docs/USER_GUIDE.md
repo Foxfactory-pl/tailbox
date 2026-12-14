@@ -145,7 +145,7 @@ While the first index of an account is still running, older messages may be miss
 
 ## Notifications
 
-New mail in an Inbox raises a desktop notification (on by default; *Desktop notifications* in Preferences → Advanced). Tailbox keeps a second connection in IMAP IDLE on each Inbox, so a message shows up within seconds. A server without IDLE is polled every few minutes instead; if the connection drops, Tailbox reconnects with a growing, randomised delay.
+New mail in an Inbox raises a desktop notification (on by default; *Desktop notifications* in Preferences → Advanced). Tailbox keeps a second connection in IMAP IDLE on each Inbox, so a message shows up within seconds. A server without IDLE is polled every few minutes instead; if the connection drops, Tailbox reconnects with a growing, randomised delay. *Show message details* (same page, on by default) controls whether it names the sender and subject; turn it off to keep them off the lock screen.
 
 - One new message: the sender is the title and the subject the text. Several at once are grouped into one notification ("3 new messages", with the first senders).
 - No notification while Tailbox is the focused window and already shows the Unified Inbox or the Inbox the message arrived in. Another folder, another account or a window in the background still notifies.

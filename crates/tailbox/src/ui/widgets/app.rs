@@ -377,8 +377,13 @@ async fn show_ui_effects(
             Effect::NewMail(mail) => {
                 let Some(w) = win.upgrade() else { continue };
                 if let Some(plan) = crate::vm::notify::plan(&mail, &w.focus_state()) {
+                    let plan = if w.notification_content() {
+                        plan
+                    } else {
+                        crate::vm::notify::redact(plan)
+                    };
                     let n = gio::Notification::new(&plan.title);
-                    n.set_body(Some(&plan.body));
+                    n.set_body((!plan.body.is_empty()).then_some(plan.body.as_str()));
                     n.set_default_action_and_target_value(
                         "app.open-message",
                         Some(&plan.target.encode().to_variant()),

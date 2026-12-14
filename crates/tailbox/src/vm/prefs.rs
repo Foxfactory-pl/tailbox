@@ -12,6 +12,8 @@ use tailbox_core::{Account, FeatureFlags};
 pub enum Toggle {
     /// Desktop notifications for new mail.
     Notifications,
+    /// Sender and subject in notifications.
+    NotificationContent,
     /// Full folder tree in the sidebar.
     FolderTree,
     /// Single-key shortcuts.
@@ -36,8 +38,9 @@ pub enum Toggle {
 
 impl Toggle {
     /// Every toggle in dialog order.
-    pub const ALL: [Toggle; 11] = [
+    pub const ALL: [Toggle; 12] = [
         Toggle::Notifications,
+        Toggle::NotificationContent,
         Toggle::FolderTree,
         Toggle::SingleKeyShortcuts,
         Toggle::Star,
@@ -54,6 +57,7 @@ impl Toggle {
     pub fn get(self, flags: &FeatureFlags) -> bool {
         match self {
             Toggle::Notifications => flags.notifications,
+            Toggle::NotificationContent => flags.notification_content,
             Toggle::FolderTree => flags.folder_tree,
             Toggle::SingleKeyShortcuts => flags.single_key_shortcuts,
             Toggle::Star => flags.star,
@@ -70,6 +74,7 @@ impl Toggle {
     fn set(self, flags: &mut FeatureFlags, on: bool) {
         match self {
             Toggle::Notifications => flags.notifications = on,
+            Toggle::NotificationContent => flags.notification_content = on,
             Toggle::FolderTree => flags.folder_tree = on,
             Toggle::SingleKeyShortcuts => flags.single_key_shortcuts = on,
             Toggle::Star => flags.star = on,
@@ -86,6 +91,7 @@ impl Toggle {
     fn title(self) -> &'static str {
         match self {
             Toggle::Notifications => "Desktop notifications",
+            Toggle::NotificationContent => "Show message details",
             Toggle::FolderTree => "Folder tree",
             Toggle::SingleKeyShortcuts => "Single-key shortcuts",
             Toggle::Star => "Stars",
@@ -102,6 +108,9 @@ impl Toggle {
     fn subtitle(self) -> &'static str {
         match self {
             Toggle::Notifications => "Show a notification when new mail arrives.",
+            Toggle::NotificationContent => {
+                "Name the sender and subject. Turn off to keep them off the lock screen."
+            }
             Toggle::FolderTree => "Show every folder of an account, not only the standard ones.",
             Toggle::SingleKeyShortcuts => {
                 "j and k to move, e to archive, # to delete, ! for spam, u to mark unread."
@@ -302,7 +311,11 @@ pub fn prefs_vm(
         advanced: vec![
             section(
                 "Notifications and keyboard",
-                &[Toggle::Notifications, Toggle::SingleKeyShortcuts],
+                &[
+                    Toggle::Notifications,
+                    Toggle::NotificationContent,
+                    Toggle::SingleKeyShortcuts,
+                ],
                 flags,
                 webkit_built,
             ),
@@ -379,7 +392,10 @@ mod tests {
     fn rows_mirror_the_flags() {
         let v = vm(&FeatureFlags::default(), true);
         for r in all_rows(&v) {
-            let expected = matches!(r.toggle, Toggle::Notifications | Toggle::FolderTree);
+            let expected = matches!(
+                r.toggle,
+                Toggle::Notifications | Toggle::NotificationContent | Toggle::FolderTree
+            );
             assert_eq!(r.active, expected, "{:?}", r.toggle);
         }
     }

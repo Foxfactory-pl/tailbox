@@ -465,6 +465,13 @@ impl Window {
         }
     }
 
+    /// Whether notifications may name the sender and subject.
+    pub fn notification_content(&self) -> bool {
+        self.ctx()
+            .dispatcher
+            .with_snapshot(|s| s.app.settings.notification_content)
+    }
+
     /// Show a transient message that is not part of the state (backend errors).
     pub fn show_message(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).timeout(5).build();
