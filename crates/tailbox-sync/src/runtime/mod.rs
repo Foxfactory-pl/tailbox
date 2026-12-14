@@ -44,7 +44,7 @@
 //! | Effect | Goes to | Unknown account |
 //! |---|---|---|
 //! | `Sync(account)` | that actor, coalesced while one is queued | `SyncFailed` |
-//! | `FetchBody(id)` | the actor of `id.account` | `BodyFailed` |
+//! | `FetchBody(id)` | the actor of `id.account`, after [`BODY_FETCH_DEBOUNCE`] without a newer `FetchBody` (only the newest is sent) | `BodyFailed` |
 //! | `EnqueueOp(op)` | the actor of `op.targets[0].account` (owner remembered) | `OpFailed { retryable: false }` |
 //! | `ExecuteOp(id)` / `CancelOp(id)` | the actor owning the op | `OpFailed { retryable: false }` / repository cleanup |
 //! | `Send { id, draft }` | the actor whose address equals `draft.from` (ignoring case), else the first account | `SendFailed` |
@@ -79,13 +79,14 @@ use crate::connect::ImapConnector;
 use crate::context::{AccountContext, EventSink, PauseSwitch, blocking};
 use crate::outbox::OutboxStore;
 use crate::settings::SyncSettings;
+use crate::time::Deadline;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 use tailbox_core::{
-    Account, AccountId, Action, BodyCache, Clock, Effect, MailRepository, OpId, PendingOp,
-    SearchIndex, SmtpPort,
+    Account, AccountId, Action, BodyCache, Clock, Effect, MailRepository, MessageId, OpId,
+    PendingOp, SearchIndex, SmtpPort,
 };
 use tokio::task::{JoinHandle, JoinSet};
 
@@ -95,6 +96,13 @@ pub use load_more::PAGE;
 pub const SEARCH_LIMIT: u32 = 200;
 /// Most hits whose display data a search fetches.
 const SEARCH_SUMMARY_LIMIT: usize = 200;
+
+/// How long a `FetchBody` waits for a newer one before it is sent to the actor.
+///
+/// Holding an arrow key selects a message every 30 ms or so; fetching and parsing each one
+/// would load every message passed through. Only the message the selection settles on is
+/// fetched. Longer than a typical key-repeat interval, short enough to feel instant.
+pub const BODY_FETCH_DEBOUNCE: Duration = Duration::from_millis(120);
 
 /// How long [`SyncRuntime::shutdown`] (and account removal) waits for an actor to stop
 /// before aborting its task.
@@ -176,6 +184,7 @@ impl SyncRuntime {
             owners: HashMap::new(),
             retired: Vec::new(),
             helpers: JoinSet::new(),
+            pending_body: None,
         };
         let task = tokio::spawn(dispatcher.run(msgs));
         (
@@ -283,6 +292,8 @@ struct Dispatcher {
     retired: Vec<JoinHandle<()>>,
     /// Search and load-more tasks.
     helpers: JoinSet<()>,
+    /// The newest `FetchBody` still waiting out [`BODY_FETCH_DEBOUNCE`].
+    pending_body: Option<(Deadline, MessageId)>,
 }
 
 fn unknown(account: &AccountId) -> String {
@@ -296,7 +307,17 @@ fn owner_of(op: &PendingOp) -> Option<&AccountId> {
 impl Dispatcher {
     async fn run(mut self, msgs: async_channel::Receiver<Msg>) {
         self.restore_ops().await;
-        while let Ok(msg) = msgs.recv().await {
+        loop {
+            let msg = if let Some((deadline, _)) = self.pending_body {
+                let Some(received) = deadline.timeout(msgs.recv()).await else {
+                    self.flush_body();
+                    continue;
+                };
+                received.ok()
+            } else {
+                msgs.recv().await.ok()
+            };
+            let Some(msg) = msg else { break };
             match msg {
                 Msg::Add(wiring) => self.add(wiring),
                 Msg::Remove(id) => self.remove(&id),
@@ -407,12 +428,8 @@ impl Dispatcher {
                 }),
             },
             Effect::FetchBody(id) => {
-                if let Some(h) = self.actor(&id.account) {
-                    h.send(ActorCommand::FetchBody(id));
-                } else {
-                    let error = unknown(&id.account);
-                    self.emit(Action::BodyFailed(id, error));
-                }
+                // Superseded requests are dropped: the reducer ignores their answers anyway.
+                self.pending_body = Some((Deadline::after(BODY_FETCH_DEBOUNCE), id));
             }
             Effect::EnqueueOp(op) => self.enqueue(op),
             Effect::ExecuteOp(id) => self.execute(id),
@@ -479,6 +496,19 @@ impl Dispatcher {
             | Effect::ShowError(_)) => {
                 tracing::warn!(effect = ?other, "UI effect reached the sync runtime; ignored");
             }
+        }
+    }
+
+    /// Send the pending `FetchBody`, whose quiet period is over, to its actor.
+    fn flush_body(&mut self) {
+        let Some((_, id)) = self.pending_body.take() else {
+            return;
+        };
+        if let Some(h) = self.actor(&id.account) {
+            h.send(ActorCommand::FetchBody(id));
+        } else {
+            let error = unknown(&id.account);
+            self.emit(Action::BodyFailed(id, error));
         }
     }
 

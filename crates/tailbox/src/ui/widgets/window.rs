@@ -96,6 +96,8 @@ mod imp {
         pub last_sidebar: RefCell<Option<SidebarVm>>,
         pub last_list: RefCell<Option<ListVm>>,
         pub last_reader: RefCell<Option<ReaderVm>>,
+        /// The row to scroll into view once the list has settled (see `vm::reveal`).
+        pub reveal: RefCell<crate::vm::reveal::Reveal>,
         pub toasts: RefCell<BTreeMap<ToastId, adw::Toast>>,
         /// Set while the window itself dismisses a toast, so the signal is not read as a click.
         pub dismissing: std::cell::Cell<bool>,
@@ -372,21 +374,54 @@ impl Window {
         self.scroll_to_id(&id);
     }
 
-    /// Scroll the list so the row of `id` is visible (positions include rows animating out).
+    /// Scroll the list so the row of `id` is visible.
+    ///
+    /// Only records the target; the scroll happens from an idle callback, and again after the
+    /// next frame has been painted. `ListView::scroll_to` called while the rows changed in the
+    /// same main-loop iteration (the splice that moves the highlight) works from the old
+    /// layout and stops one row short; once the list has been laid out the same call lands.
+    /// Requests before then coalesce to the latest (`vm::reveal`).
     fn scroll_to_id(&self, id: &MessageId) {
-        let pos = self
-            .imp()
-            .motion
-            .borrow()
-            .shown()
-            .iter()
-            .position(|r| &r.id == id)
-            .and_then(|p| u32::try_from(p).ok());
-        if let Some(pos) = pos {
-            self.imp()
-                .message_list
-                .scroll_to(pos, gtk::ListScrollFlags::NONE, None);
+        let imp = self.imp();
+        let schedule = !imp.reveal.borrow().is_pending();
+        imp.reveal.borrow_mut().request(id.clone());
+        if schedule {
+            let weak = self.downgrade();
+            glib::idle_add_local_once(move || {
+                if let Some(win) = weak.upgrade() {
+                    win.reveal_now();
+                }
+            });
         }
+    }
+
+    fn reveal_now(&self) {
+        let imp = self.imp();
+        let pos = imp.reveal.borrow_mut().resolve(imp.motion.borrow().shown());
+        let Some(pos) = pos else { return };
+        imp.message_list
+            .scroll_to(pos, gtk::ListScrollFlags::NONE, None);
+        // Repeat once the layout is done, unless a newer request will do its own scrolling.
+        let Some(clock) = self.frame_clock() else {
+            return;
+        };
+        let weak = self.downgrade();
+        let handler = std::rc::Rc::new(std::cell::RefCell::new(None::<glib::SignalHandlerId>));
+        let slot = handler.clone();
+        let id = clock.connect_after_paint(move |clock| {
+            if let Some(id) = slot.take() {
+                clock.disconnect(id);
+            }
+            if let Some(win) = weak.upgrade() {
+                let imp = win.imp();
+                if !imp.reveal.borrow().is_pending() {
+                    imp.message_list
+                        .scroll_to(pos, gtk::ListScrollFlags::NONE, None);
+                }
+            }
+        });
+        handler.replace(Some(id));
+        clock.request_phase(gdk::FrameClockPhase::PAINT);
     }
 
     /// Bring the window forward and open what a notification points at.

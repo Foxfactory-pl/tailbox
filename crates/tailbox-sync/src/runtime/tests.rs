@@ -426,6 +426,76 @@ async fn idle_session_error_reconnects_idle() {
 
 // ------------------------------------------------------------------ bodies ----
 
+fn fetched(ev: &Events) -> Vec<MessageId> {
+    ev.seen
+        .iter()
+        .filter_map(|a| match a {
+            Action::BodyFetched(id, _) => Some(id.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_burst_of_body_fetches_fetches_only_the_last() {
+    let env = TestEnv::new();
+    fill_inbox(&env, 5);
+    let mut h = Harness::start(env);
+    h.online().await;
+    // Holding an arrow key: a selection every 30 ms.
+    for uid in 1..=5 {
+        h.apply(Effect::FetchBody(inbox_id(uid)));
+        h.ev.settle(ms(30)).await;
+    }
+    assert!(fetched(&h.ev).is_empty(), "nothing is fetched mid-burst");
+    h.ev.settle(BODY_FETCH_DEBOUNCE).await;
+    h.ev.settle(ms(200)).await;
+    assert_eq!(fetched(&h.ev), [inbox_id(5)]);
+    h.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_single_body_fetch_goes_out_after_the_delay() {
+    let env = TestEnv::new();
+    fill_inbox(&env, 2);
+    let mut h = Harness::start(env);
+    h.online().await;
+    h.apply(Effect::FetchBody(inbox_id(2)));
+    h.ev.settle(ms(110)).await;
+    assert!(fetched(&h.ev).is_empty());
+    h.ev.settle(ms(300)).await;
+    assert_eq!(fetched(&h.ev), [inbox_id(2)]);
+    h.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn body_fetches_further_apart_than_the_window_both_go_out() {
+    let env = TestEnv::new();
+    fill_inbox(&env, 2);
+    let mut h = Harness::start(env);
+    h.online().await;
+    h.apply(Effect::FetchBody(inbox_id(1)));
+    h.ev.settle(BODY_FETCH_DEBOUNCE + ms(300)).await;
+    h.apply(Effect::FetchBody(inbox_id(2)));
+    h.ev.settle(BODY_FETCH_DEBOUNCE + ms(300)).await;
+    assert_eq!(fetched(&h.ev), [inbox_id(1), inbox_id(2)]);
+    h.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn unrelated_effects_do_not_extend_the_body_window() {
+    let env = TestEnv::new();
+    fill_inbox(&env, 2);
+    let mut h = Harness::start(env);
+    h.online().await;
+    h.apply(Effect::FetchBody(inbox_id(1)));
+    h.ev.settle(ms(60)).await;
+    h.apply(Effect::Sync(acc()));
+    h.ev.settle(ms(360)).await;
+    assert_eq!(fetched(&h.ev), [inbox_id(1)]);
+    h.shutdown().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn fetch_body_success_and_failure() {
     let env = TestEnv::new();

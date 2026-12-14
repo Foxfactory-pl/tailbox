@@ -16,6 +16,7 @@ pub mod list_motion;
 pub mod notify;
 pub mod prefs;
 pub mod reader;
+pub mod reveal;
 pub mod search;
 pub mod selection;
 pub mod setup;
