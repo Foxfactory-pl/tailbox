@@ -73,8 +73,7 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             .map(EphemeralRoot::paths)
             .or_else(Paths::from_xdg)
         else {
-            eprintln!("tailbox: cannot determine the home directory");
-            return glib::ExitCode::FAILURE;
+            return startup_failed("Tailbox cannot determine your home directory.");
         };
         let in_memory_secrets = ephemeral.is_some();
         // Two instances would both run the sync actors and the outbox (double sends) and
@@ -96,10 +95,7 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
                 prefs = live.config_store();
                 Arc::new(live)
             }
-            Err(e) => {
-                eprintln!("tailbox: {e}");
-                return glib::ExitCode::FAILURE;
-            }
+            Err(e) => return startup_failed(&e),
         }
     };
     if options.demo {
@@ -257,6 +253,39 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     drop(ephemeral);
     drop(instance_lock);
     code
+}
+
+/// Start-up failed before there was a window (broken `config.toml`, no Secret Service, locked
+/// database). Launched from the desktop there is no terminal, so say it in a window; the exit
+/// code stays a failure.
+fn startup_failed(message: &str) -> glib::ExitCode {
+    eprintln!("tailbox: {message}");
+    let message = message.to_owned();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.connect_activate(move |app| {
+        let page = adw::StatusPage::builder()
+            .icon_name("dialog-error-symbolic")
+            .title("Tailbox cannot start")
+            .description(glib::markup_escape_text(&message))
+            .vexpand(true)
+            .build();
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&page));
+        adw::ApplicationWindow::builder()
+            .application(app)
+            .title("Tailbox")
+            .default_width(520)
+            .default_height(380)
+            .content(&toolbar)
+            .build()
+            .present();
+    });
+    app.run_with_args::<&str>(&[]);
+    glib::ExitCode::FAILURE
 }
 
 /// Lock `tailbox.lock` in the runtime directory (the data directory when there is none).
