@@ -164,7 +164,8 @@ pub fn list_vm(snap: &Snapshot, ctx: TimeCtx) -> ListVm {
     }
 }
 
-/// The message to open when the user presses an arrow key: `delta` rows from the current one.
+/// The message to open when the user presses an arrow key: `delta` rows from the current one
+/// (from the anchor while several messages are selected, which collapses the selection).
 /// With nothing selected, `+1` picks the first row and `-1` the last. Clamps at the ends.
 pub fn neighbour(snap: &Snapshot, delta: i32) -> Option<MessageId> {
     let items = super::search::visible_items(snap);
@@ -177,6 +178,7 @@ pub fn neighbour(snap: &Snapshot, delta: i32) -> Option<MessageId> {
         .selection
         .message
         .as_ref()
+        .or(snap.app.selection.anchor.as_ref())
         .and_then(|id| items.iter().position(|m| &m.id == id));
     let target = match current {
         None if delta >= 0 => 0,
@@ -291,6 +293,29 @@ mod tests {
         s.app.selection.multi = vec![ids[0].clone(), ids[2].clone()];
         let sel: Vec<_> = list_vm(&s, ctx()).rows.iter().map(|r| r.selected).collect();
         assert_eq!(sel, vec![true, false, true]);
+    }
+
+    #[test]
+    fn neighbour_steps_from_the_anchor_while_several_are_selected() {
+        let mut s = loaded();
+        let ids: Vec<_> = s.app.lists[&View::Unified]
+            .items
+            .iter()
+            .map(|m| m.id.clone())
+            .collect();
+        reduce(
+            &mut s.app,
+            Action::SelectMessages {
+                ids: ids.clone(),
+                anchor: Some(ids[1].clone()),
+            },
+        );
+        assert_eq!(neighbour(&s, 1), Some(ids[2].clone()));
+        assert_eq!(neighbour(&s, -1), Some(ids[0].clone()));
+        // An anchor that is gone falls back to the first or last row.
+        s.app.selection.anchor = None;
+        assert_eq!(neighbour(&s, 1), Some(ids[0].clone()));
+        assert_eq!(neighbour(&s, -1), Some(ids[2].clone()));
     }
 
     #[test]

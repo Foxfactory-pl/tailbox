@@ -19,8 +19,14 @@ pub enum Action {
     Refresh,
     /// Open one message in the reader (`None` closes it). Starts fetching its body.
     SelectMessage(Option<MessageId>),
-    /// Select several messages for a bulk action (one id behaves like `SelectMessage`).
-    SelectMessages(Vec<MessageId>),
+    /// Select several messages for a bulk action (one id behaves like `SelectMessage`, none
+    /// clears the selection). `anchor` is the row later range selections start from.
+    SelectMessages {
+        /// The messages to select.
+        ids: Vec<MessageId>,
+        /// The range anchor to remember.
+        anchor: Option<MessageId>,
+    },
     /// The user scrolled to the end of the list: ask for older messages.
     LoadMore,
     /// Delete, archive, mark, star ... messages. Applied optimistically and undoable for

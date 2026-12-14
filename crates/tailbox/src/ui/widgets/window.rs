@@ -11,6 +11,7 @@ use super::{Ctx, local_utc_offset, reader, sidebar};
 use crate::Snapshot;
 use crate::vm::actions::{available, selection_targets};
 use crate::vm::list_motion::ListMotion;
+use crate::vm::selection::{self, ClickMode};
 use crate::vm::toasts::{toast_sync, toast_vms};
 use crate::vm::{
     EmptyKind, ListVm, ReaderVm, RowVm, SidebarVm, TimeCtx, list_vm, neighbour, reader_vm,
@@ -228,6 +229,16 @@ impl Window {
         imp.message_list
             .set_model(Some(&gtk::NoSelection::new(Some(store.clone()))));
 
+        // The modifier keys of the latest press: `activate` carries none. The gesture only
+        // observes (it never claims the sequence), so activation, swipes and the menu work.
+        let held = std::rc::Rc::new(std::cell::Cell::new(gdk::ModifierType::empty()));
+        let observe = gtk::GestureClick::new();
+        observe.set_propagation_phase(gtk::PropagationPhase::Capture);
+        observe.set_button(gdk::BUTTON_PRIMARY);
+        let state = held.clone();
+        observe.connect_pressed(move |g, _, _, _| state.set(g.current_event_state()));
+        imp.message_list.add_controller(observe);
+
         let weak = self.downgrade();
         imp.message_list.connect_activate(move |_, pos| {
             let Some(win) = weak.upgrade() else { return };
@@ -237,18 +248,23 @@ impl Window {
                 .get()
                 .and_then(|s| s.item(pos))
                 .and_downcast::<glib::BoxedAnyObject>()
-                .map(|o| o.borrow::<RowVm>().id.clone())
-                // A row that is animating out is no longer in the list.
-                .filter(|id| {
-                    win.ctx().dispatcher.with_snapshot(|s| {
-                        crate::vm::search::visible_items(s)
-                            .iter()
-                            .any(|m| &m.id == id)
-                    })
-                });
+                .map(|o| o.borrow::<RowVm>().id.clone());
             let Some(id) = id else { return };
-            win.dispatch(Action::SelectMessage(Some(id)));
-            win.imp().inner_split.set_show_content(true);
+            let state = held.replace(gdk::ModifierType::empty());
+            let mode = ClickMode::from_modifiers(
+                state.contains(gdk::ModifierType::CONTROL_MASK),
+                state.contains(gdk::ModifierType::SHIFT_MASK),
+            );
+            // A row that is animating out is no longer in the list: `click` returns nothing.
+            let action = win
+                .ctx()
+                .dispatcher
+                .with_snapshot(|s| selection::click(s, &id, mode));
+            let Some(action) = action else { return };
+            win.dispatch(action);
+            if mode.opens_reader() {
+                win.imp().inner_split.set_show_content(true);
+            }
         });
 
         // Arrow keys open the neighbouring message (capture phase: before the list moves focus).

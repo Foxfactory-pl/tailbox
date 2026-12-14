@@ -44,6 +44,9 @@ pub struct Selection {
     pub message: Option<MessageId>,
     /// Several selected messages (bulk actions); empty unless two or more are selected.
     pub multi: Vec<MessageId>,
+    /// The row a Shift+click range starts from: the last row selected by a plain or Ctrl+click.
+    /// Cleared when the row disappears or the selection is reset.
+    pub anchor: Option<MessageId>,
 }
 
 /// The rows of one [`View`].

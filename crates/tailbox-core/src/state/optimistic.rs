@@ -122,6 +122,9 @@ pub(super) fn apply(s: &mut AppState, kind: &OpKind, ids: &[MessageId]) -> Vec<O
             s.reader = Reader::None;
         }
         s.selection.multi.retain(|m| !set.contains(m));
+        if s.selection.anchor.as_ref().is_some_and(|a| set.contains(a)) {
+            s.selection.anchor = None;
+        }
     } else if let Some((add, rem)) = flag_delta(kind) {
         for list in s.lists.values_mut() {
             for row in &mut list.items {

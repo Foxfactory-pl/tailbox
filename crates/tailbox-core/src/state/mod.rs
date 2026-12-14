@@ -144,7 +144,7 @@ pub fn reduce(state: &mut AppState, action: Action) -> Vec<Effect> {
             sync_view(state, &view, &mut fx);
         }
         Action::SelectMessage(id) => select_message(state, id, &mut fx),
-        Action::SelectMessages(ids) => select_messages(state, ids, &mut fx),
+        Action::SelectMessages { ids, anchor } => select_messages(state, ids, anchor, &mut fx),
         Action::LoadMore => load_more(state, &mut fx),
         Action::Op { kind, targets, now } => user_op(state, &kind, targets, now, &mut fx),
         Action::Undo(id) => undo(state, id, &mut fx),
@@ -297,6 +297,7 @@ fn select_view(state: &mut AppState, view: &View, fx: &mut Vec<Effect>) {
         view: view.clone(),
         message: None,
         multi: Vec::new(),
+        anchor: None,
     };
     state.reader = Reader::None;
     state.search = Search::default();
@@ -308,12 +309,14 @@ fn select_message(state: &mut AppState, id: Option<MessageId>, fx: &mut Vec<Effe
     state.selection.multi.clear();
     let Some(id) = id else {
         state.selection.message = None;
+        state.selection.anchor = None;
         state.reader = Reader::None;
         return;
     };
     if is_hidden(state, &id) {
         return;
     }
+    state.selection.anchor = Some(id.clone());
     if state.selection.message.as_ref() == Some(&id)
         && matches!(state.reader, Reader::Loading(_) | Reader::Loaded { .. })
     {
@@ -324,20 +327,30 @@ fn select_message(state: &mut AppState, id: Option<MessageId>, fx: &mut Vec<Effe
     fx.push(Effect::FetchBody(id));
 }
 
-fn select_messages(state: &mut AppState, ids: Vec<MessageId>, fx: &mut Vec<Effect>) {
+fn select_messages(
+    state: &mut AppState,
+    ids: Vec<MessageId>,
+    anchor: Option<MessageId>,
+    fx: &mut Vec<Effect>,
+) {
     let overlay = Overlay::from_ops(&state.pending_ops);
     let mut seen = HashSet::new();
     let ids: Vec<MessageId> = ids
         .into_iter()
         .filter(|id| !overlay.is_hidden(id) && seen.insert(id.clone()))
         .collect();
+    let anchor = anchor.filter(|a| !overlay.is_hidden(a));
     match ids.len() {
         0 => select_message(state, None, fx),
-        1 => select_message(state, ids.into_iter().next(), fx),
+        1 => {
+            select_message(state, ids.into_iter().next(), fx);
+            state.selection.anchor = anchor.or_else(|| state.selection.message.clone());
+        }
         _ => {
             state.selection.message = None;
             state.reader = Reader::None;
             state.selection.multi = ids;
+            state.selection.anchor = anchor;
         }
     }
 }
@@ -575,6 +588,14 @@ fn headers_synced(
         state.reader = Reader::None;
     }
     state.selection.multi.retain(|m| !gone.contains(m));
+    if state
+        .selection
+        .anchor
+        .as_ref()
+        .is_some_and(|a| gone.contains(a))
+    {
+        state.selection.anchor = None;
+    }
     state.search.results.retain(|m| !gone.contains(m));
     state.search.summaries.retain(|m| !gone.contains(&m.id));
 }

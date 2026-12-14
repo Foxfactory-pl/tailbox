@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Multi-select in the message list: `Ctrl`+click adds or removes a message, `Shift`+click selects the range from the last clicked one, `Ctrl+A` selects all loaded messages. `Up` / `Down` collapse a multi-selection and the right-click menu acts on the whole selection when the row is part of it.
 - `tailbox --ephemeral`: real accounts with nothing kept: data in a temporary folder removed on exit, secrets in memory instead of the keyring, and a separate instance beside a running Tailbox.
 - `cargo xtask install` (build the `.deb` and reinstall it with apt) and `cargo xtask uninstall`.
 - Final application icon (envelope with a fox tail), shipped as hicolor PNG files from 16 to 512 px and set as the window's default icon; replaces the placeholder SVG.
@@ -40,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A stray orange outline around a message row that was not the selected one (GTK's keyboard focus ring staying behind while Tailbox moved the selection) is gone.
 - After a restart (or a reinstall), message lists showed only the mail that arrived since the last run, although the sidebar counted everything: lists now load their first page from the local cache when shown and the next pages as you scroll, and a sync can no longer mark a list complete.
 - Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.
 - `--demo` runs as a separate instance instead of raising an already running Tailbox.

@@ -190,7 +190,7 @@ Migrations are embedded SQL files run at startup (`rusqlite_migration`). Each mi
 
 Animation state machines (`Idle → Leaving → Collapsing → Removed`, plus `Undoing`) are **pure Rust in `tailbox::motion::model`** and tested with a fake clock. Only the last step that touches widget properties is untested GTK glue.
 
-**Keyboard (always on):** `Ctrl+N` compose, `Ctrl+R` reply, `Ctrl+Shift+R` reply-all, `Ctrl+L` forward, `Delete`, `Ctrl+F` search, `Ctrl+Z` undo, `F5` sync. **Single-key shortcuts (off by default):** `j/k`, `e` archive, `#` delete, `!` spam, `/` search, `u` mark unread.
+**Keyboard (always on):** `Ctrl+N` compose, `Ctrl+R` reply, `Ctrl+Shift+R` reply-all, `Ctrl+L` forward, `Delete`, `Ctrl+F` search, `Ctrl+Z` undo, `Ctrl+A` select all loaded rows (`Ctrl`/`Shift`+click add or extend the selection), `F5` sync. **Single-key shortcuts (off by default):** `j/k`, `e` archive, `#` delete, `!` spam, `/` search, `u` mark unread.
 
 ---
 
