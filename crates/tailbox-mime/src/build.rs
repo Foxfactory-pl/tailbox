@@ -66,12 +66,14 @@ pub fn build_message(
     unique: &str,
 ) -> Result<Vec<u8>, MimeError> {
     validate(draft, message_id_domain, true)?;
-    build_validated(draft, message_id_domain, date, unique)
+    build_validated(draft, message_id_domain, date, unique, false)
 }
 
 /// Like [`build_message`] but for a message that is saved, not sent: it may have no
 /// recipients yet (an unfinished draft). Addresses that are present must still be plain
-/// `local@domain`.
+/// `local@domain`. Unlike [`build_message`] it keeps the `Bcc` header, so reopening a draft
+/// does not lose the hidden recipients (a draft is never transmitted; the SMTP envelope comes
+/// from [`envelope_recipients`]).
 ///
 /// ```
 /// use tailbox_core::{Address, Draft, Timestamp};
@@ -91,7 +93,7 @@ pub fn build_draft_message(
     unique: &str,
 ) -> Result<Vec<u8>, MimeError> {
     validate(draft, message_id_domain, false)?;
-    build_validated(draft, message_id_domain, date, unique)
+    build_validated(draft, message_id_domain, date, unique, true)
 }
 
 fn build_validated(
@@ -99,6 +101,7 @@ fn build_validated(
     message_id_domain: &str,
     date: Timestamp,
     unique: &str,
+    with_bcc: bool,
 ) -> Result<Vec<u8>, MimeError> {
     let token = id_token(unique);
     let seed = fnv1a(unique.as_bytes());
@@ -113,6 +116,10 @@ fn build_validated(
     }
     if !draft.cc.is_empty() {
         builder = builder.cc(builder_list(&draft.cc));
+    }
+    // Only a saved draft keeps its Bcc list; a message that is sent never carries it.
+    if with_bcc && !draft.bcc.is_empty() {
+        builder = builder.bcc(builder_list(&draft.bcc));
     }
     if let Some(parent) = draft
         .in_reply_to

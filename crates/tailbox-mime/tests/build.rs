@@ -517,3 +517,14 @@ fn draft_message_may_have_no_recipients_but_not_bad_addresses() {
     d.to = vec![Address::new("not an address")];
     assert!(build_draft_message(&d, "example.com", DATE, "u1").is_err());
 }
+
+#[test]
+fn saved_draft_keeps_bcc_but_sent_message_does_not() {
+    let mut d = draft();
+    d.bcc = vec![Address::new("secret@example.net")];
+    let saved = build_draft_message(&d, "example.com", DATE, "u1").unwrap();
+    let parsed = parse_message(&saved).unwrap();
+    assert_eq!(parsed.bcc, vec![Address::new("secret@example.net")]);
+    let sent = build_message(&d, "example.com", DATE, "u1").unwrap();
+    assert_eq!(parse_message(&sent).unwrap().bcc, Vec::<Address>::new());
+}
