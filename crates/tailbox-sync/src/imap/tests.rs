@@ -710,16 +710,18 @@ async fn text_parts_skip_attachment_bytes() {
         ],
     )
     .await;
-    let raw = s.fetch_text_parts("INBOX", 5).await.unwrap();
+    let got = s.fetch_text_parts("INBOX", &[5]).await.unwrap();
     script.done().await;
-    let idx = tailbox_mime::index_text(&raw);
+    assert_eq!(got.len(), 1);
+    let raw = &got[0].1;
+    let idx = tailbox_mime::index_text(raw);
     assert!(
         idx.body.contains("hello"),
         "{:?}",
-        String::from_utf8_lossy(&raw)
+        String::from_utf8_lossy(raw)
     );
     assert_eq!(idx.attachment_names, "Faktura 1.pdf");
-    assert!(!String::from_utf8_lossy(&raw).contains("orig"));
+    assert!(!String::from_utf8_lossy(raw).contains("orig"));
 }
 
 #[tokio::test]
@@ -745,12 +747,99 @@ async fn text_parts_of_single_part_and_missing_messages() {
         ],
     )
     .await;
-    let raw = s.fetch_text_parts("INBOX", 5).await.unwrap();
-    assert_eq!(tailbox_mime::index_text(&raw).body, "just text");
-    assert!(matches!(
-        s.fetch_text_parts("INBOX", 6).await,
-        Err(PortError::NotFound(_))
-    ));
+    let got = s.fetch_text_parts("INBOX", &[5]).await.unwrap();
+    assert_eq!(tailbox_mime::index_text(&got[0].1).body, "just text");
+    // a message the server does not answer for is left out
+    let none = s.fetch_text_parts("INBOX", &[6]).await.unwrap();
+    assert_eq!(none.len(), 0);
+    script.done().await;
+}
+
+/// A multi-part response for the batch tests: header, one text part, one attachment stub left
+/// out of the part fetch.
+fn nested_answer(uid: u32, word: &str) -> String {
+    format!(
+        "* {uid} FETCH (UID {uid} BODY[HEADER] {} BODY[1.1.MIME] {} BODY[1.1] {} BODY[1.2.MIME] {} BODY[1.2] {})\r\n",
+        lit("Subject: S\r\nContent-Type: multipart/mixed; boundary=\"orig\"\r\n\r\n"),
+        lit("Content-Type: text/plain; charset=utf-8\r\n\r\n"),
+        lit(word),
+        lit("Content-Type: text/html; charset=utf-8\r\n\r\n"),
+        lit("<p>html</p>"),
+    )
+}
+
+const NESTED_ITEMS: &str =
+    "(BODY.PEEK[HEADER] BODY.PEEK[1.1.MIME] BODY.PEEK[1.1] BODY.PEEK[1.2.MIME] BODY.PEEK[1.2])";
+
+#[tokio::test]
+async fn text_parts_of_a_batch_use_one_structure_fetch_and_one_fetch_per_group() {
+    let structures = format!(
+        "* 1 FETCH (UID 5 BODYSTRUCTURE {NESTED_BS})\r\n\
+         * 2 FETCH (UID 6 BODYSTRUCTURE {PLAIN_BS})\r\n\
+         * 3 FETCH (UID 7 BODYSTRUCTURE {NESTED_BS})\r\n%T OK done\r\n"
+    );
+    let plain = format!(
+        "* 2 FETCH (UID 6 BODY[HEADER] {} BODY[1] {})\r\n%T OK done\r\n",
+        lit("Subject: P\r\nContent-Type: text/plain\r\n\r\n"),
+        lit("plain six"),
+    );
+    let nested = format!(
+        "{}{}%T OK done\r\n",
+        nested_answer(5, "word five"),
+        nested_answer(7, "word seven")
+    );
+    let (s, script) = open(
+        ALL,
+        vec![
+            select_step("INBOX", 1, true),
+            // one BODYSTRUCTURE command for the whole batch (UID 8 is expunged: no answer)
+            cmd("UID FETCH 5:8 (BODYSTRUCTURE)", &structures),
+            // then one command per structure; attachments are never requested
+            cmd(&format!("UID FETCH 5,7 {NESTED_ITEMS}"), &nested),
+            cmd("UID FETCH 6 (BODY.PEEK[HEADER] BODY.PEEK[1])", &plain),
+        ],
+    )
+    .await;
+    let got = s.fetch_text_parts("INBOX", &[7, 5, 6, 8, 5]).await.unwrap();
+    script.done().await;
+    let uids: Vec<u32> = got.iter().map(|(u, _)| *u).collect();
+    assert_eq!(
+        uids,
+        [7, 5, 6],
+        "request order, duplicates once, missing left out"
+    );
+    let body = |i: usize| tailbox_mime::index_text(&got[i].1).body;
+    assert!(body(0).contains("word seven"));
+    assert!(body(1).contains("word five"));
+    assert!(body(2).contains("plain six"));
+}
+
+#[tokio::test]
+async fn text_parts_command_errors_propagate() {
+    let (s, script) = open(
+        ALL,
+        vec![
+            select_step("INBOX", 1, true),
+            cmd(
+                "UID FETCH 5:6 (BODYSTRUCTURE)",
+                "%T NO [SERVERBUG] boom\r\n",
+            ),
+            cmd(
+                "UID FETCH 5:6 (BODYSTRUCTURE)",
+                &format!(
+                    "* 1 FETCH (UID 5 BODYSTRUCTURE {PLAIN_BS})\r\n\
+                     * 2 FETCH (UID 6 BODYSTRUCTURE {PLAIN_BS})\r\n%T OK done\r\n"
+                ),
+            ),
+            cmd(
+                "UID FETCH 5:6 (BODY.PEEK[HEADER] BODY.PEEK[1])",
+                "%T NO [SERVERBUG] boom\r\n",
+            ),
+        ],
+    )
+    .await;
+    assert!(s.fetch_text_parts("INBOX", &[5, 6]).await.is_err());
+    assert!(s.fetch_text_parts("INBOX", &[5, 6]).await.is_err());
     script.done().await;
 }
 

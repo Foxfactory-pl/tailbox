@@ -198,8 +198,12 @@ pub trait ImapPort: Send + Sync {
     async fn fetch_flags_since(&self, path: &str, modseq: u64) -> PortResult<Vec<(u32, Flags)>>;
     /// Whole raw message.
     async fn fetch_raw(&self, path: &str, uid: u32) -> PortResult<Vec<u8>>;
-    /// Only the text parts of a message (for indexing); never attachment bytes.
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>>;
+    /// Only the text parts of several messages (for indexing); never attachment bytes.
+    ///
+    /// Returns `(uid, assembled message)` in the order of `uids` (duplicates once). UIDs the
+    /// server has no message for (expunged meanwhile) are left out; any other failure fails
+    /// the whole call.
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>>;
     /// Add and remove flags on UIDs.
     async fn store_flags(
         &self,

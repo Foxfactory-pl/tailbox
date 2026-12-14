@@ -141,6 +141,11 @@ impl SyncEngine {
         }
 
         let server = self.imap.list_uids(path).await?;
+        self.lock().exists.insert(
+            path.to_owned(),
+            u32::try_from(server.len()).unwrap_or(u32::MAX),
+        );
+        let total = self.index_total(eligible).await?;
         let below: Vec<u32> = server
             .iter()
             .copied()
@@ -156,8 +161,10 @@ impl SyncEngine {
             return Ok(None);
         };
 
+        let base = self.counted_before(finished, &server, cp.lowest_indexed_uid);
+
         // Gmail: skip messages already indexed under the same X-GM-MSGID.
-        let mut todo = batch;
+        let mut todo = batch.clone();
         let mut msgids: HashMap<u32, u64> = HashMap::new();
         if self.caps.gmail {
             msgids = self
@@ -170,43 +177,64 @@ impl SyncEngine {
             todo.retain(|u| msgids.get(u).is_none_or(|m| !st.gmail_seen.contains(m)));
         }
         let rows = self.rows_for(path, uv, &todo).await?;
-        self.index_rows(path, &rows).await?;
+        let mut texts = self.fetch_texts(path, &rows).await?;
         if self.caps.gmail {
             let mut st = self.lock();
             st.gmail_seen
                 .extend(rows.iter().filter_map(|r| msgids.get(&r.id.uid).copied()));
         }
 
+        let docs = self.docs_with_progress(&batch, rows, &mut texts, base, total);
+        self.write_docs(docs).await?;
+
         // `start == 0`: the batch took every remaining UID, so the folder is finished.
         cp.lowest_indexed_uid = if start == 0 { FINISHED } else { lowest };
         self.save_checkpoint(path, cp).await?;
         crate::time::sleep(self.ctx.settings.index_throttle).await;
 
-        self.lock().exists.insert(
-            path.to_owned(),
-            u32::try_from(server.len()).unwrap_or(u32::MAX),
-        );
-        let total = self.index_total(eligible).await?;
-        let here = count(
-            server
-                .iter()
-                .filter(|u| **u >= cp.lowest_indexed_uid)
-                .count(),
-        );
-        let before: u64 = {
-            let st = self.lock();
-            finished
-                .iter()
-                .map(|p| u64::from(st.exists.get(p).copied().unwrap_or(0)))
-                .sum()
-        };
-        let done = (before + here).min(total);
-        self.ctx.events.emit(Action::IndexProgress {
-            account: self.account_id(),
-            done,
+        Ok(Some(IndexStep::Indexed {
+            done: (base + count(batch.len())).min(total),
             total,
-        });
-        Ok(Some(IndexStep::Indexed { done, total }))
+        }))
+    }
+
+    /// Messages counted as indexed before a batch of a folder: the finished folders plus the
+    /// UIDs of this folder (`server`) at or above its checkpoint.
+    fn counted_before(&self, finished: &[String], server: &[u32], lowest: u32) -> u64 {
+        let st = self.lock();
+        let before: u64 = finished
+            .iter()
+            .map(|p| u64::from(st.exists.get(p).copied().unwrap_or(0)))
+            .sum();
+        before + count(server.iter().filter(|u| **u >= lowest).count())
+    }
+
+    /// The documents of a batch, emitting one [`Action::IndexProgress`] per message in batch
+    /// order. Messages skipped (Gmail duplicates) or expunged count as processed; they just
+    /// have no row or text, hence no document. `done` starts at `base` and never exceeds
+    /// `total`.
+    fn docs_with_progress(
+        &self,
+        batch: &[u32],
+        rows: Vec<MessageSummary>,
+        texts: &mut HashMap<u32, Vec<u8>>,
+        base: u64,
+        total: u64,
+    ) -> Vec<IndexDoc> {
+        let mut rows: HashMap<u32, MessageSummary> =
+            rows.into_iter().map(|r| (r.id.uid, r)).collect();
+        let mut docs = Vec::with_capacity(rows.len());
+        for (n, uid) in (1u64..).zip(batch) {
+            if let (Some(row), Some(text)) = (rows.remove(uid), texts.remove(uid)) {
+                docs.push(make_doc(&row, &tailbox_mime::index_text(&text)));
+            }
+            self.ctx.events.emit(Action::IndexProgress {
+                account: self.account_id(),
+                done: (base + n).min(total),
+                total,
+            });
+        }
+        docs
     }
 
     /// Total messages of the eligible folders, computed once (selecting folders whose count is
@@ -306,18 +334,39 @@ impl SyncEngine {
         Ok(uids.iter().filter_map(|u| rows.remove(u)).collect())
     }
 
-    /// Fetch the text parts of `rows` and add them to the search index. A message expunged
-    /// meanwhile (`NotFound`) is skipped; any other error aborts before anything is indexed.
+    /// Fetch the text parts of `rows` (one batched call) and add them to the search index. A
+    /// message expunged meanwhile is skipped; any error aborts before anything is indexed.
     async fn index_rows(&self, path: &str, rows: &[MessageSummary]) -> PortResult<()> {
-        let mut docs = Vec::with_capacity(rows.len());
-        for row in rows {
-            let text = match self.imap.fetch_text_parts(path, row.id.uid).await {
-                Ok(t) => t,
-                Err(PortError::NotFound(_)) => continue,
-                Err(e) => return Err(e),
-            };
-            docs.push(make_doc(row, &tailbox_mime::index_text(&text)));
+        let mut texts = self.fetch_texts(path, rows).await?;
+        let docs = rows
+            .iter()
+            .filter_map(|row| {
+                let text = texts.remove(&row.id.uid)?;
+                Some(make_doc(row, &tailbox_mime::index_text(&text)))
+            })
+            .collect();
+        self.write_docs(docs).await
+    }
+
+    /// The assembled text parts of `rows` by UID; expunged messages are missing.
+    async fn fetch_texts(
+        &self,
+        path: &str,
+        rows: &[MessageSummary],
+    ) -> PortResult<HashMap<u32, Vec<u8>>> {
+        if rows.is_empty() {
+            return Ok(HashMap::new());
         }
+        let uids: Vec<u32> = rows.iter().map(|r| r.id.uid).collect();
+        Ok(self
+            .imap
+            .fetch_text_parts(path, &uids)
+            .await?
+            .into_iter()
+            .collect())
+    }
+
+    async fn write_docs(&self, docs: Vec<IndexDoc>) -> PortResult<()> {
         if docs.is_empty() {
             return Ok(());
         }

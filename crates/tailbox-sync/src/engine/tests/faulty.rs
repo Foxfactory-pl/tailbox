@@ -10,18 +10,24 @@ use tailbox_core::{
 };
 
 /// Keys: `"select <path>"`, `"list_uids <path>"`, `"fetch_headers <path>"`,
-/// `"text <path> <uid>"`, `"msgid <path>"`, `"raw <path> <uid>"`. Unmatched calls are
+/// `"text <path>"`, `"msgid <path>"`, `"raw <path> <uid>"`. Unmatched calls are
 /// delegated (and logged by the fake as usual).
 #[derive(Debug, Clone)]
 pub(crate) struct Faulty {
     inner: FakeImap,
     rules: Arc<Mutex<Vec<(String, PortError)>>>,
+    vanished: Arc<Mutex<Vec<u32>>>,
 }
 
 impl Faulty {
     /// Fail the next call matching `key` with `err`.
     pub(crate) fn fail(&self, key: &str, err: PortError) {
         self.rules.lock().unwrap().push((key.to_owned(), err));
+    }
+
+    /// Leave `uid` out of every text-part answer, as if it was expunged after `list_uids`.
+    pub(crate) fn vanish(&self, uid: u32) {
+        self.vanished.lock().unwrap().push(uid);
     }
 
     fn check(&self, key: &str) -> PortResult<()> {
@@ -39,6 +45,7 @@ pub(crate) fn faulty_engine(env: &TestEnv, caps: Capabilities) -> (SyncEngine, F
     let f = Faulty {
         inner: env.imap.clone(),
         rules: Arc::default(),
+        vanished: Arc::default(),
     };
     (SyncEngine::new(env.ctx(), Arc::new(f.clone()), caps), f)
 }
@@ -70,9 +77,12 @@ impl ImapPort for Faulty {
         self.check(&format!("raw {path} {uid}"))?;
         self.inner.fetch_raw(path, uid).await
     }
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
-        self.check(&format!("text {path} {uid}"))?;
-        self.inner.fetch_text_parts(path, uid).await
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>> {
+        self.check(&format!("text {path}"))?;
+        let mut out = self.inner.fetch_text_parts(path, uids).await?;
+        let gone = self.vanished.lock().unwrap();
+        out.retain(|(u, _)| !gone.contains(u));
+        Ok(out)
     }
     async fn store_flags(
         &self,

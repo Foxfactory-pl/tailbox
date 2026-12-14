@@ -52,25 +52,21 @@ async fn index_fetches_only_text_parts_and_skips_trash_and_junk() {
     );
     let c = env.imap.commands();
     assert!(!c.iter().any(|c| c.contains("RFC822")), "{c:?}");
-    assert_eq!(
-        cmds(&env, "UID FETCH INBOX 3 TEXT").len() + cmds(&env, "UID FETCH INBOX 2 TEXT").len(),
-        2
-    );
     let texts: Vec<String> = c.iter().filter(|c| c.ends_with(" TEXT")).cloned().collect();
     assert_eq!(
         texts,
         [
-            "UID FETCH INBOX 3 TEXT",
-            "UID FETCH INBOX 2 TEXT",
+            "UID FETCH INBOX 3,2 TEXT",
             "UID FETCH INBOX 1 TEXT",
             "UID FETCH Sent 1 TEXT",
         ]
     );
     assert!(!c.iter().any(|c| c.contains("Trash") || c.contains("Junk")));
     assert_eq!(env.index.len(), 4);
+    // One event per message (INBOX 3, 2, 1, then Sent 1), then the final one.
     assert_eq!(
         progress(&env.drain_events()),
-        [(2, 4), (3, 4), (4, 4), (4, 4)]
+        [(1, 4), (2, 4), (3, 4), (4, 4), (4, 4)]
     );
     // Done is reported once.
     assert_eq!(eng.index_step().await.unwrap(), IndexStep::Done);
@@ -80,6 +76,46 @@ async fn index_fetches_only_text_parts_and_skips_trash_and_junk() {
     assert_eq!(hits(&env, "from:alice word3"), [id("INBOX", 1, 3)]);
     assert_eq!(hits(&env, "to:carol subject:message word1").len(), 2); // INBOX and Sent
     assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn progress_counts_every_message_including_expunged_ones() {
+    let env = env();
+    fill(&env, "INBOX", 5);
+    let (eng, faulty) = faulty_engine(&env, caps());
+    eng.sync_folders().await.unwrap();
+    env.drain_events();
+    faulty.vanish(4);
+
+    // Batch 5, 4: two events, the expunged 4 counts, only 5 is indexed.
+    assert_eq!(
+        eng.index_step().await.unwrap(),
+        IndexStep::Indexed { done: 2, total: 5 }
+    );
+    assert_eq!(progress(&env.drain_events()), [(1, 5), (2, 5)]);
+    assert_eq!(env.index.len(), 1);
+
+    // The next batch continues from the checkpoint; `done` never exceeds `total`.
+    assert_eq!(
+        eng.index_step().await.unwrap(),
+        IndexStep::Indexed { done: 4, total: 5 }
+    );
+    assert_eq!(progress(&env.drain_events()), [(3, 5), (4, 5)]);
+    assert_eq!(
+        eng.index_step().await.unwrap(),
+        IndexStep::Indexed { done: 5, total: 5 }
+    );
+    assert_eq!(progress(&env.drain_events()), [(5, 5)]);
+
+    // A failing fetch emits nothing: the whole batch is redone later.
+    let env = super::env();
+    fill(&env, "INBOX", 3);
+    let (eng, faulty) = faulty_engine(&env, caps());
+    eng.sync_folders().await.unwrap();
+    env.drain_events();
+    faulty.fail("text INBOX", PortError::Transient("x".into()));
+    assert!(eng.index_step().await.is_err());
+    assert!(progress(&env.drain_events()).is_empty());
 }
 
 #[tokio::test(start_paused = true)]
@@ -165,12 +201,20 @@ async fn interrupted_index_resumes_from_checkpoint() {
     // A restarted engine over the same repository continues below the checkpoint.
     let eng = engine(&env);
     run_index(&eng).await;
+    // The restarted run fetches 3,2 and 1; 5 and 4 were done before the interruption.
+    let texts: Vec<String> = cmds(&env, "UID FETCH INBOX")
+        .into_iter()
+        .filter(|c| c.ends_with("TEXT"))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            "UID FETCH INBOX 5,4 TEXT",
+            "UID FETCH INBOX 3,2 TEXT",
+            "UID FETCH INBOX 1 TEXT"
+        ]
+    );
     for uid in 1..=5 {
-        assert_eq!(
-            cmds(&env, &format!("UID FETCH INBOX {uid} TEXT")).len(),
-            1,
-            "uid {uid} fetched once"
-        );
         assert!(env.index.contains(&id("INBOX", 1, uid)));
     }
     assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 1);
@@ -184,7 +228,7 @@ async fn failure_mid_batch_keeps_checkpoint_and_expunged_messages_are_skipped() 
     eng.sync_folders().await.unwrap();
     eng.index_step().await.unwrap(); // 5, 4
 
-    faulty.fail("text INBOX 2", PortError::Transient("x".into()));
+    faulty.fail("text INBOX", PortError::Transient("x".into()));
     assert!(eng.index_step().await.is_err());
     assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 4);
     assert!(!env.index.contains(&id("INBOX", 1, 3)));
@@ -195,7 +239,7 @@ async fn failure_mid_batch_keeps_checkpoint_and_expunged_messages_are_skipped() 
     assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 4);
 
     // A message expunged meanwhile is skipped and the checkpoint moves on.
-    faulty.fail("text INBOX 3", PortError::NotFound("gone".into()));
+    faulty.vanish(3);
     assert!(matches!(
         eng.index_step().await.unwrap(),
         IndexStep::Indexed { .. }
@@ -205,7 +249,7 @@ async fn failure_mid_batch_keeps_checkpoint_and_expunged_messages_are_skipped() 
     assert!(env.index.contains(&id("INBOX", 1, 2)));
 
     // Every message of a batch gone: nothing to index, the folder still finishes.
-    faulty.fail("text INBOX 1", PortError::NotFound("gone".into()));
+    faulty.vanish(1);
     eng.index_step().await.unwrap();
     assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 1);
 
@@ -216,19 +260,20 @@ async fn failure_mid_batch_keeps_checkpoint_and_expunged_messages_are_skipped() 
     eng.sync_folders().await.unwrap();
     faulty.fail("list_uids INBOX", PortError::Offline("x".into()));
     assert!(eng.index_step().await.is_err());
+    // The total is computed before the batch is fetched: nothing is fetched or moved.
+    env.imap.clear_commands();
+    faulty.fail("select Archive", PortError::Offline("x".into()));
+    assert!(eng.index_step().await.is_err());
+    assert!(cmds(&env, "UID FETCH INBOX").is_empty());
     faulty.fail("fetch_headers INBOX", PortError::Offline("x".into()));
     assert!(eng.index_step().await.is_err());
     assert_eq!(env.index.len(), 0);
-    // Computing the total runs after the checkpoint was saved: the batch is kept.
-    faulty.fail("select Archive", PortError::Offline("x".into()));
-    assert!(eng.index_step().await.is_err());
-    assert_eq!(env.index.len(), 1);
-    assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 1);
+    // A repository failure after the batch was indexed leaves the checkpoint for a retry.
     env.repo.fail_next(PortError::Storage("x".into()));
     assert!(eng.index_step().await.is_err());
-    env.imap.clear_commands();
     run_index(&eng).await;
-    assert!(cmds(&env, "UID FETCH INBOX").is_empty());
+    assert_eq!(env.index.len(), 1);
+    assert_eq!(cp(&env, "INBOX").unwrap().lowest_indexed_uid, 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -280,8 +325,7 @@ async fn gmail_indexes_only_all_mail_deduplicated_by_msgid() {
     assert_eq!(
         texts,
         [
-            "UID FETCH [Gmail]/All Mail 5 TEXT",
-            "UID FETCH [Gmail]/All Mail 4 TEXT",
+            "UID FETCH [Gmail]/All Mail 5,4 TEXT",
             "UID FETCH [Gmail]/All Mail 3 TEXT",
         ]
     );
@@ -300,7 +344,12 @@ async fn gmail_indexes_only_all_mail_deduplicated_by_msgid() {
         cmds(&env, "UID FETCH [Gmail]/All Mail 1 X-GM-MSGID").len(),
         1
     );
-    assert_eq!(progress(&env.drain_events()).last(), Some(&(5, 5)));
+    // One event per message of every batch (also the ones skipped as duplicates), then the
+    // final one.
+    assert_eq!(
+        progress(&env.drain_events()),
+        [(1, 5), (2, 5), (3, 5), (4, 5), (5, 5), (5, 5)]
+    );
 
     // A failing X-GM-MSGID fetch aborts the step.
     let env = super::env();
@@ -367,6 +416,11 @@ async fn header_sync_indexes_arrivals_after_the_initial_index() {
     fill(&env, "INBOX", 1);
     eng.sync_mailbox("INBOX", true).await.unwrap();
     assert!(cmds(&env, "UID FETCH INBOX 3 TEXT").is_empty());
+    assert!(
+        env.drain_events()
+            .iter()
+            .all(|a| !matches!(a, Action::IndexProgress { .. }))
+    );
 
     run_index(&eng).await;
     assert_eq!(env.index.len(), 3);
@@ -387,12 +441,19 @@ async fn header_sync_indexes_arrivals_after_the_initial_index() {
     // An arrival expunged before its text is fetched is skipped.
     let (eng, faulty) = faulty_engine(&env, caps());
     fill(&env, "INBOX", 1);
-    faulty.fail("text INBOX 5", PortError::NotFound("gone".into()));
+    faulty.vanish(5);
+    env.drain_events();
     eng.sync_mailbox("INBOX", true).await.unwrap();
+    // Arrivals never report index progress.
+    assert!(
+        env.drain_events()
+            .iter()
+            .all(|a| !matches!(a, Action::IndexProgress { .. }))
+    );
     assert!(!env.index.contains(&id("INBOX", 1, 5)));
     // ... while other failures abort the sync before the folder state moves.
     fill(&env, "INBOX", 1);
-    faulty.fail("text INBOX 6", PortError::Offline("x".into()));
+    faulty.fail("text INBOX", PortError::Offline("x".into()));
     assert!(eng.sync_mailbox("INBOX", true).await.is_err());
     eng.sync_mailbox("INBOX", true).await.unwrap();
     assert!(env.index.contains(&id("INBOX", 1, 6)));

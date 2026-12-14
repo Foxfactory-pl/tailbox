@@ -431,18 +431,29 @@ impl ImapPort for FakeImap {
             .ok_or_else(|| PortError::NotFound(format!("{path} uid {uid}")))
     }
 
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
-        self.probe.enter(format!("UID FETCH {path} {uid} TEXT"))?;
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>> {
+        let list = uids
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        self.probe.enter(format!("UID FETCH {path} {list} TEXT"))?;
         let s = lock(&self.state);
-        let m = s
-            .folder(path)?
-            .msgs
-            .get(&uid)
-            .ok_or_else(|| PortError::NotFound(format!("{path} uid {uid}")))?;
-        Ok(s.text_parts
-            .get(&(path.to_owned(), uid))
-            .cloned()
-            .unwrap_or_else(|| m.raw.clone()))
+        let f = s.folder(path)?;
+        let mut seen = std::collections::HashSet::new();
+        Ok(uids
+            .iter()
+            .filter(|u| seen.insert(**u))
+            .filter_map(|u| {
+                let m = f.msgs.get(u)?;
+                let text = s
+                    .text_parts
+                    .get(&(path.to_owned(), *u))
+                    .cloned()
+                    .unwrap_or_else(|| m.raw.clone());
+                Some((*u, text))
+            })
+            .collect())
     }
 
     async fn store_flags(
@@ -689,21 +700,25 @@ mod tests {
         assert_eq!(h[1].flags, Flags::SEEN);
         assert_eq!(h[1].internal_date, Timestamp::from_secs(1_700_000_001));
         assert_eq!(s.fetch_raw("New", 1).await.unwrap(), RAW);
-        assert_eq!(s.fetch_text_parts("New", 1).await.unwrap(), RAW);
+        assert_eq!(
+            s.fetch_text_parts("New", &[1]).await.unwrap(),
+            vec![(1, RAW.to_vec())]
+        );
         s.set_text_parts("New", 1, b"just text");
-        assert_eq!(s.fetch_text_parts("New", 1).await.unwrap(), b"just text");
+        // one probe entry per call; order of the request, duplicates once, missing left out
+        assert_eq!(
+            s.fetch_text_parts("New", &[9, 2, 1, 2]).await.unwrap(),
+            vec![(2, b"A: b\n\nx".to_vec()), (1, b"just text".to_vec())]
+        );
         assert!(matches!(
             s.fetch_raw("New", 9).await,
             Err(PortError::NotFound(_))
         ));
-        assert!(matches!(
-            s.fetch_text_parts("New", 9).await,
-            Err(PortError::NotFound(_))
-        ));
+        assert!(s.fetch_text_parts("New", &[9]).await.unwrap().is_empty());
         assert!(s.list_uids("zz").await.is_err());
         assert!(s.fetch_headers("zz", &[1]).await.is_err());
         assert!(s.fetch_raw("zz", 1).await.is_err());
-        assert!(s.fetch_text_parts("zz", 1).await.is_err());
+        assert!(s.fetch_text_parts("zz", &[1]).await.is_err());
     }
 
     #[tokio::test]
@@ -930,7 +945,11 @@ mod tests {
             async fn fetch_raw(&self, p: &str, u: u32) -> PortResult<Vec<u8>> {
                 self.0.fetch_raw(p, u).await
             }
-            async fn fetch_text_parts(&self, p: &str, u: u32) -> PortResult<Vec<u8>> {
+            async fn fetch_text_parts(
+                &self,
+                p: &str,
+                u: &[u32],
+            ) -> PortResult<Vec<(u32, Vec<u8>)>> {
                 self.0.fetch_text_parts(p, u).await
             }
             async fn store_flags(&self, p: &str, u: &[u32], a: Flags, r: Flags) -> PortResult<()> {
@@ -962,7 +981,8 @@ mod tests {
         assert!(p.capabilities().await.is_ok() && p.list_mailboxes().await.is_ok());
         assert!(p.select("INBOX").await.is_ok() && p.list_uids("INBOX").await.is_ok());
         assert!(
-            p.fetch_raw("INBOX", a).await.is_ok() && p.fetch_text_parts("INBOX", a).await.is_ok()
+            p.fetch_raw("INBOX", a).await.is_ok()
+                && p.fetch_text_parts("INBOX", &[a]).await.is_ok()
         );
         p.store_flags("INBOX", &[a], Flags::SEEN, Flags::EMPTY)
             .await

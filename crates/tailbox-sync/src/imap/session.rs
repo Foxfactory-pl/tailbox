@@ -24,7 +24,7 @@ use super::parse::{
     append_uid, capabilities_from_list, expand_vanished, flag_list, flags_from, has_attachments,
     label_arg, list_entry_info, mailbox_arg, parse_internal_date, uid_sets,
 };
-use super::textparts::{PartData, assemble, fetch_items, plan};
+use super::textparts::{Node, PartData, assemble, fetch_items, plan};
 use super::utf7;
 use crate::time;
 use async_imap::imap_proto::{
@@ -33,7 +33,7 @@ use async_imap::imap_proto::{
 };
 use async_imap::{Client, Session};
 use async_trait::async_trait;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{self, Debug, Write as _};
 use std::time::Duration;
 use tailbox_core::{
@@ -163,6 +163,13 @@ fn fetch_attrs<'a, 'b>(r: &'a Response<'b>) -> Option<&'a [AttributeValue<'b>]> 
         Response::Fetch(_, attrs) => Some(attrs),
         _ => None,
     }
+}
+
+fn attr_uid(attrs: &[AttributeValue<'_>]) -> Option<u32> {
+    attrs.iter().find_map(|a| match a {
+        AttributeValue::Uid(u) => Some(*u),
+        _ => None,
+    })
 }
 
 fn flag_pair(attrs: &[AttributeValue<'_>]) -> Option<(u32, Flags)> {
@@ -442,61 +449,87 @@ impl<S: ImapStream> Conn<S> {
         body.ok_or_else(|| PortError::NotFound(format!("UID {uid} in {path}")))
     }
 
-    async fn fetch_text_parts(&mut self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
+    /// The text parts of `uids`: one `BODYSTRUCTURE` fetch for all of them, then one part fetch
+    /// per group of messages whose structure yields the same item list. UIDs the server does
+    /// not answer for are left out.
+    async fn fetch_text_parts(
+        &mut self,
+        path: &str,
+        uids: &[u32],
+    ) -> PortResult<Vec<(u32, Vec<u8>)>> {
         self.ensure_selected(path).await?;
-        let mut root = None;
-        let mut found = false;
-        self.exec(&format!("UID FETCH {uid} (BODYSTRUCTURE)"), |r| {
-            for a in fetch_attrs(r).unwrap_or_default() {
-                if let AttributeValue::BodyStructure(bs) = a {
-                    found = true;
-                    root = plan(bs);
+        let mut roots: HashMap<u32, Option<Node>> = HashMap::new();
+        for set in uid_sets(uids) {
+            self.exec(&format!("UID FETCH {set} (BODYSTRUCTURE)"), |r| {
+                let attrs = fetch_attrs(r).unwrap_or_default();
+                let bs = attrs.iter().find_map(|a| match a {
+                    AttributeValue::BodyStructure(bs) => Some(bs),
+                    _ => None,
+                });
+                if let (Some(uid), Some(bs)) = (attr_uid(attrs), bs) {
+                    roots.insert(uid, plan(bs));
                 }
-            }
-        })
-        .await?;
-        if !found {
-            return Err(PortError::NotFound(format!("UID {uid} in {path}")));
+            })
+            .await?;
         }
-        let mut header = Vec::new();
-        let mut parts = PartData::new();
-        self.exec(
-            &format!("UID FETCH {uid} {}", fetch_items(root.as_ref())),
-            |r| {
-                for a in fetch_attrs(r).unwrap_or_default() {
-                    let AttributeValue::BodySection {
-                        section: Some(section),
-                        data: Some(d),
-                        ..
-                    } = a
-                    else {
-                        continue;
-                    };
-                    match section {
-                        SectionPath::Full(MessageSection::Header) => header = d.to_vec(),
-                        SectionPath::Part(nums, kind) => {
-                            let key = nums
-                                .iter()
-                                .map(u32::to_string)
-                                .collect::<Vec<_>>()
-                                .join(".");
-                            match kind {
-                                Some(MessageSection::Mime) => {
-                                    parts.insert((key, true), d.to_vec());
+        let mut groups: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+        for (uid, root) in &roots {
+            groups
+                .entry(fetch_items(root.as_ref()))
+                .or_default()
+                .push(*uid);
+        }
+        let mut fetched: HashMap<u32, (Vec<u8>, PartData)> = HashMap::new();
+        for (items, group) in &groups {
+            for set in uid_sets(group) {
+                self.exec(&format!("UID FETCH {set} {items}"), |r| {
+                    let attrs = fetch_attrs(r).unwrap_or_default();
+                    let Some(uid) = attr_uid(attrs) else { return };
+                    let (header, parts) = fetched.entry(uid).or_default();
+                    for a in attrs {
+                        let AttributeValue::BodySection {
+                            section: Some(section),
+                            data: Some(d),
+                            ..
+                        } = a
+                        else {
+                            continue;
+                        };
+                        match section {
+                            SectionPath::Full(MessageSection::Header) => *header = d.to_vec(),
+                            SectionPath::Part(nums, kind) => {
+                                let key = nums
+                                    .iter()
+                                    .map(u32::to_string)
+                                    .collect::<Vec<_>>()
+                                    .join(".");
+                                match kind {
+                                    Some(MessageSection::Mime) => {
+                                        parts.insert((key, true), d.to_vec());
+                                    }
+                                    None => {
+                                        parts.insert((key, false), d.to_vec());
+                                    }
+                                    Some(_) => {}
                                 }
-                                None => {
-                                    parts.insert((key, false), d.to_vec());
-                                }
-                                Some(_) => {}
                             }
+                            SectionPath::Full(_) => {}
                         }
-                        SectionPath::Full(_) => {}
                     }
-                }
-            },
-        )
-        .await?;
-        Ok(assemble(&header, root.as_ref(), &parts))
+                })
+                .await?;
+            }
+        }
+        let mut seen = HashSet::new();
+        Ok(uids
+            .iter()
+            .filter(|u| seen.insert(**u))
+            .filter_map(|u| {
+                let (header, parts) = fetched.get(u)?;
+                let root = roots.get(u)?.as_ref();
+                Some((*u, assemble(header, root, parts)))
+            })
+            .collect())
     }
 
     async fn store_flags(
@@ -752,8 +785,8 @@ impl<S: ImapStream> ImapPort for ImapSession<S> {
         self.conn.lock().await.fetch_raw(path, uid).await
     }
 
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
-        self.conn.lock().await.fetch_text_parts(path, uid).await
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>> {
+        self.conn.lock().await.fetch_text_parts(path, uids).await
     }
 
     async fn store_flags(
