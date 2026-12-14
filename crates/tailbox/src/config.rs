@@ -129,21 +129,14 @@ impl ConfigFile for FsConfigFile {
     }
 
     fn write(&self, text: &str) -> io::Result<()> {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = self.path.with_extension("toml.tmp");
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        f.write_all(text.as_bytes())?;
-        f.sync_all()?;
-        std::fs::rename(&tmp, &self.path)
+        let (Some(dir), Some(name)) = (self.path.parent(), self.path.file_name()) else {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "config path has no file name",
+            ));
+        };
+        crate::fsutil::create_private_dir(dir)?;
+        crate::fsutil::write_private_atomic(dir, &name.to_string_lossy(), text.as_bytes())
     }
 }
 

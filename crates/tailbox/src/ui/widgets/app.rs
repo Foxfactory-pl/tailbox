@@ -93,7 +93,14 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     };
     if options.demo {
         // A demo must not write into the user's data directory.
-        super::compose_dialog::set_drafts_dir(std::env::temp_dir().join("tailbox-demo-drafts"));
+        // A random 0700 directory, so no other user can pre-create or read it.
+        match tempfile::Builder::new()
+            .prefix("tailbox-demo-drafts-")
+            .tempdir()
+        {
+            Ok(dir) => super::compose_dialog::set_drafts_dir(dir.keep()),
+            Err(e) => eprintln!("tailbox: demo drafts will not be saved: {e}"),
+        }
     }
     if let Some(root) = &ephemeral {
         super::compose_dialog::set_drafts_dir(root.drafts_dir());

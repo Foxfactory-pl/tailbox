@@ -14,7 +14,7 @@
 
 use super::local_utc_offset;
 use crate::clock::SystemClock;
-use crate::drafts::{DraftStore, FsDraftFiles, MAX_AGE_MS, apply_effect};
+use crate::drafts::{DraftStore, FsDraftFiles, MAX_AGE_MS, NoDraftFiles, apply_effect};
 use crate::store::{Dispatcher, Snapshot};
 use crate::vm::compose::{
     AddAttachment, CloseDecision, ComposeCommand, ComposeEffect, ComposeModel, Recipient, SendState,
@@ -44,9 +44,13 @@ pub fn set_drafts_dir(dir: PathBuf) {
 fn drafts_store() -> DraftStore {
     let dir = DRAFTS_DIR
         .with(|d| d.borrow().clone())
-        .or_else(|| tailbox_core::paths::Paths::from_xdg().map(|p| p.data_dir.join("drafts")))
-        .unwrap_or_else(|| std::env::temp_dir().join("tailbox-drafts"));
-    DraftStore::new(std::sync::Arc::new(FsDraftFiles::new(dir)))
+        .or_else(|| tailbox_core::paths::Paths::from_xdg().map(|p| p.data_dir.join("drafts")));
+    // Never fall back to a shared directory such as /tmp: without a data directory the local
+    // copy fails (and is logged) instead.
+    match dir {
+        Some(dir) => DraftStore::new(std::sync::Arc::new(FsDraftFiles::new(dir))),
+        None => DraftStore::new(std::sync::Arc::new(NoDraftFiles)),
+    }
 }
 
 /// Open a compose dialog on `window` for `cmd`: `New` (Ctrl+N), `Reply` (Ctrl+R), `ReplyAll`

@@ -21,6 +21,7 @@ pub mod config;
 pub mod demo;
 pub mod drafts;
 pub mod ephemeral;
+pub mod fsutil;
 pub mod live;
 pub mod motion;
 pub mod options;
