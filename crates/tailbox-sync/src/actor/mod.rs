@@ -493,7 +493,6 @@ impl AccountActor {
             engine: Arc::clone(&engine),
         });
         self.conn = Conn::Online;
-        self.backoff.reset();
         self.reported_error = None;
         self.report(Connectivity::Online);
 
@@ -504,6 +503,10 @@ impl AccountActor {
         self.sync(&engine, None, new_mail).await;
         self.take_ticket(&None);
         if self.session.is_some() {
+            // Only a session that survived its first sync counts as a success. Resetting at
+            // login would make a message that kills the connection (an unparsable reply, say)
+            // reconnect after about a second, forever.
+            self.backoff.reset();
             self.start_idle(caps).await;
             self.schedule_poll();
         }
