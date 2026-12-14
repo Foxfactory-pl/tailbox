@@ -175,19 +175,23 @@ pub fn sidebar_vm(snap: &Snapshot) -> SidebarVm {
         selected: snap.app.selection.view == View::Unified,
         view: View::Unified,
     };
+    SidebarVm {
+        unified,
+        accounts,
+        indexing: indexing_label(snap),
+    }
+}
+
+/// "Indexing N / M" over all accounts still indexing; `None` when none is. Cheap enough to
+/// recompute on every progress event without rebuilding the rest of the sidebar.
+pub fn indexing_label(snap: &Snapshot) -> Option<String> {
     let (done, total) = snap
         .app
         .indexing
         .values()
         .filter(|p| p.done < p.total)
         .fold((0, 0), |(d, t), p| (d + p.done, t + p.total));
-    let indexing =
-        (total > 0).then(|| format!("Indexing {} / {}", group_digits(done), group_digits(total)));
-    SidebarVm {
-        unified,
-        accounts,
-        indexing,
-    }
+    (total > 0).then(|| format!("Indexing {} / {}", group_digits(done), group_digits(total)))
 }
 
 #[cfg(test)]
@@ -336,8 +340,10 @@ mod tests {
             vm.indexing.as_deref(),
             Some("Indexing 12\u{a0}400 / 48\u{a0}000")
         );
+        assert_eq!(indexing_label(&s), vm.indexing);
         s.app.indexing.clear();
         assert!(sidebar_vm(&s).indexing.is_none());
+        assert!(indexing_label(&s).is_none());
     }
 
     #[test]
