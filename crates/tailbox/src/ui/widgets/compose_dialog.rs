@@ -17,7 +17,8 @@ use crate::clock::SystemClock;
 use crate::drafts::{DraftStore, FsDraftFiles, MAX_AGE_MS, NoDraftFiles, apply_effect};
 use crate::store::{Dispatcher, Snapshot};
 use crate::vm::compose::{
-    AddAttachment, CloseDecision, ComposeCommand, ComposeEffect, ComposeModel, Recipient, SendState,
+    AddAttachment, CloseDecision, ComposeCommand, ComposeEffect, ComposeModel, DraftTarget,
+    Recipient, SendState,
 };
 use crate::vm::compose_open::open_model;
 use gtk4::prelude::*;
@@ -493,17 +494,45 @@ impl Inner {
         let store = self.store.clone();
         let key = self.key.clone();
         let dispatcher = self.dispatcher.clone();
+        let window = self.window.clone();
         glib::spawn_future_local(async move {
+            // The dialog is gone by the time a save on close finishes, so the result is shown
+            // on the main window.
+            let tell = |text: &str| {
+                if let Some(win) = window.upgrade() {
+                    show_toast(&win, text, None);
+                }
+            };
             while let Ok(effect) = rx.recv().await {
                 let (store, key) = (store.clone(), key.clone());
                 let now = SystemClock.now();
+                // Only a save on close is announced; autosaves stay quiet unless they fail.
+                let announce = matches!(
+                    &effect,
+                    ComposeEffect::SaveDraft {
+                        target: DraftTarget::DraftsFolder,
+                        ..
+                    }
+                );
                 let done =
                     gio::spawn_blocking(move || apply_effect(&store, &key, effect, now)).await;
                 match done {
-                    Ok(Ok(Some(backend))) => dispatcher.emit(backend),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(e)) => tracing::warn!(error = %e, "draft not saved"),
-                    Err(_) => tracing::warn!("draft worker panicked"),
+                    Ok(Ok(backend)) => {
+                        if let Some(backend) = backend {
+                            dispatcher.emit(backend);
+                        }
+                        if announce {
+                            tell("Draft saved");
+                        }
+                    }
+                    Ok(Err(e)) => {
+                        tracing::warn!(error = %e, "draft not saved");
+                        tell(&format!("Could not save the draft: {e}"));
+                    }
+                    Err(_) => {
+                        tracing::warn!("draft worker panicked");
+                        tell("Could not save the draft");
+                    }
                 }
             }
         });
@@ -660,9 +689,6 @@ impl Inner {
         }
         let effects = self.model.borrow_mut().close_effects(decision);
         self.run_effects(effects);
-        if decision == CloseDecision::SaveToDrafts {
-            self.toast("Draft saved", None);
-        }
         self.dialog.force_close();
     }
 
@@ -748,7 +774,6 @@ impl Inner {
                         .borrow_mut()
                         .close_effects(CloseDecision::SaveToDrafts);
                     self.run_effects(fx);
-                    self.toast("Draft saved", None);
                 }
                 let discard = self.model.borrow_mut().discard_failed();
                 if let Some(a) = discard {
