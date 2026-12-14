@@ -308,15 +308,14 @@ impl Dispatcher {
     async fn run(mut self, msgs: async_channel::Receiver<Msg>) {
         self.restore_ops().await;
         loop {
-            let msg = match self.pending_body {
-                None => msgs.recv().await.ok(),
-                Some((deadline, _)) => match deadline.timeout(msgs.recv()).await {
-                    Some(received) => received.ok(),
-                    None => {
-                        self.flush_body();
-                        continue;
-                    }
-                },
+            let msg = if let Some((deadline, _)) = self.pending_body {
+                let Some(received) = deadline.timeout(msgs.recv()).await else {
+                    self.flush_body();
+                    continue;
+                };
+                received.ok()
+            } else {
+                msgs.recv().await.ok()
             };
             let Some(msg) = msg else { break };
             match msg {

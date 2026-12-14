@@ -461,7 +461,7 @@ async fn a_single_body_fetch_goes_out_after_the_delay() {
     let mut h = Harness::start(env);
     h.online().await;
     h.apply(Effect::FetchBody(inbox_id(2)));
-    h.ev.settle(BODY_FETCH_DEBOUNCE - ms(10)).await;
+    h.ev.settle(ms(110)).await;
     assert!(fetched(&h.ev).is_empty());
     h.ev.settle(ms(300)).await;
     assert_eq!(fetched(&h.ev), [inbox_id(2)]);
@@ -491,7 +491,7 @@ async fn unrelated_effects_do_not_extend_the_body_window() {
     h.apply(Effect::FetchBody(inbox_id(1)));
     h.ev.settle(ms(60)).await;
     h.apply(Effect::Sync(acc()));
-    h.ev.settle(BODY_FETCH_DEBOUNCE - ms(60) + ms(300)).await;
+    h.ev.settle(ms(360)).await;
     assert_eq!(fetched(&h.ev), [inbox_id(1)]);
     h.shutdown().await;
 }
