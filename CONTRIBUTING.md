@@ -8,7 +8,7 @@ In a local terminal on Ubuntu 24.04 or newer:
 
 ```sh
 sudo apt install libgtk-4-dev libadwaita-1-dev blueprint-compiler   # only needed for the GTK app crate
-rustup toolchain install stable                                     # Rust 1.85 or newer
+rustup toolchain install stable                                     # Rust 1.98 or newer
 cargo install cargo-nextest cargo-llvm-cov cargo-deny typos-cli
 ```
 

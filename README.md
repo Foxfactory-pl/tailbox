@@ -185,7 +185,7 @@ cargo xtask install         # build the .deb and (re)install it with apt (sudo)
 cargo xtask uninstall       # sudo apt remove tailbox
 ```
 
-Required tools: a stable Rust toolchain (1.85+), `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny` and `typos`. You also need Docker for `it` and the package build, and `cargo-deb`, `appstream` and `desktop-file-utils` for packaging.
+Required tools: a stable Rust toolchain (1.98+), `cargo-nextest`, `cargo-llvm-cov`, `cargo-deny` and `typos`. You also need Docker for `it` and the package build, and `cargo-deb`, `appstream` and `desktop-file-utils` for packaging.
 
 To refresh the screenshots, run this for `light` and `dark`, then rebuild the README images. Clearing GTK's portal and settings gives stock Adwaita, whatever your desktop theme:
 
