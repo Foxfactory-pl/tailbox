@@ -23,6 +23,10 @@ pub trait HttpClient: Send + Sync {
     async fn execute(&self, request: HttpRequest) -> PortResult<HttpResponse>;
 }
 
+/// Largest response body accepted (autoconfig XML, ISPDB and token endpoint replies are a few
+/// KiB). A hostile host cannot make setup buffer more than this.
+pub const MAX_BODY_BYTES: usize = 256 * 1024;
+
 /// `GET url` and return the body as text: `Ok(None)` for 404/410 (nothing published
 /// there), an error for other non-2xx statuses or a non-UTF-8 body.
 pub async fn get_text(http: &dyn HttpClient, url: &str) -> PortResult<Option<String>> {
@@ -43,7 +47,13 @@ pub async fn get_text(http: &dyn HttpClient, url: &str) -> PortResult<Option<Str
             PortError::Permanent(msg)
         });
     }
-    String::from_utf8(response.into_body())
+    let body = response.into_body();
+    if body.len() > MAX_BODY_BYTES {
+        return Err(PortError::Permanent(format!(
+            "GET {url}: response too large"
+        )));
+    }
+    String::from_utf8(body)
         .map(Some)
         .map_err(|_| PortError::Permanent(format!("GET {url}: body is not UTF-8")))
 }
@@ -82,7 +92,7 @@ impl HttpClient for ReqwestHttp {
     async fn execute(&self, request: HttpRequest) -> PortResult<HttpResponse> {
         let request = reqwest::Request::try_from(request)
             .map_err(|e| PortError::Permanent(format!("invalid request: {e}")))?;
-        let response = self
+        let mut response = self
             .client
             .execute(request)
             .await
@@ -93,9 +103,22 @@ impl HttpClient for ReqwestHttp {
         for (name, value) in response.headers() {
             builder = builder.header(name, value);
         }
-        let body = response.bytes().await.map_err(|e| map_reqwest_error(&e))?;
+        let too_large = || PortError::Permanent("HTTP response too large".into());
+        if response
+            .content_length()
+            .is_some_and(|n| n > MAX_BODY_BYTES as u64)
+        {
+            return Err(too_large());
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| map_reqwest_error(&e))? {
+            if body.len() + chunk.len() > MAX_BODY_BYTES {
+                return Err(too_large());
+            }
+            body.extend_from_slice(&chunk);
+        }
         builder
-            .body(body.to_vec())
+            .body(body)
             .map_err(|e| PortError::Transient(format!("invalid response: {e}")))
     }
 }
@@ -128,6 +151,11 @@ mod tests {
         ));
         assert!(matches!(
             get_text(&h, "not a uri\n").await,
+            Err(PortError::Permanent(_))
+        ));
+        h.on_get("https://a.test/big", 200, "x".repeat(MAX_BODY_BYTES + 1));
+        assert!(matches!(
+            get_text(&h, "https://a.test/big").await,
             Err(PortError::Permanent(_))
         ));
         assert!(ReqwestHttp::new().is_ok());
