@@ -116,6 +116,16 @@ fn package_check() -> Result<(), String> {
             problems.join("\n  ")
         ));
     }
+    let stale = package::stale_flatpak_sources(
+        &read("Cargo.lock")?,
+        &read("packaging/flatpak/cargo-sources.json")?,
+    );
+    if !stale.is_empty() {
+        return Err(format!(
+            "packaging/flatpak/cargo-sources.json is out of date for: {}\n  run packaging/flatpak/generate-sources.sh",
+            stale.join(", ")
+        ));
+    }
     // `--no-net`: screenshot URLs only exist once the files are on the default branch.
     run(
         "appstreamcli",
@@ -135,7 +145,10 @@ fn package_check() -> Result<(), String> {
 /// inside an `ubuntu:24.04` container (`packaging/docker/build-deb.sh`), see docs/PACKAGING.md.
 fn package() -> Result<(), String> {
     package_check()?;
-    run("cargo", &["build", "--release", "--locked", "-p", "tailbox"])?;
+    run(
+        "cargo",
+        &["build", "--release", "--locked", "-p", "tailbox"],
+    )?;
     run("cargo", &["deb", "-p", "tailbox", "--no-build", "--locked"])
 }
 

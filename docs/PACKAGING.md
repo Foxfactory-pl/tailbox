@@ -59,7 +59,7 @@ Manifest: `packaging/flatpak/pl.foxfactory.Tailbox.yml` (GNOME runtime, Rust SDK
 ```bash
 sudo apt install flatpak-builder python3-aiohttp python3-tomlkit python3-yaml   # local terminal
 flatpak install --user flathub org.gnome.Platform//49 org.gnome.Sdk//49 org.freedesktop.Sdk.Extension.rust-stable//49
-packaging/flatpak/generate-sources.sh                                            # writes cargo-sources.json from Cargo.lock
+packaging/flatpak/generate-sources.sh                                            # only after Cargo.lock changed; commit the result
 flatpak-builder --user --install --force-clean build-dir packaging/flatpak/pl.foxfactory.Tailbox.yml
 flatpak run pl.foxfactory.Tailbox --demo
 ```
@@ -68,7 +68,7 @@ flatpak run pl.foxfactory.Tailbox --demo
 
 `flatpak-builder` is not installed on the development machine, so **the Flatpak was not built and has never run**. What was checked: the manifest is valid YAML and `cargo xtask package-check` confirms it installs the desktop file, metainfo and icon. What remains unverified:
 
-- `cargo-sources.json` is not committed; the generator script downloads the `flatpak-cargo-generator.py` tool and must be run once (and again when `Cargo.lock` changes).
+- `cargo-sources.json` is committed; `cargo xtask package-check` (run in CI) fails when it no longer covers every crate in `Cargo.lock`, and `generate-sources.sh` regenerates it with a commit-pinned, checksum-verified generator.
 - The runtime version (`49`) and the `blueprint-compiler` tag (`v0.16.0`) were chosen without checking Flathub; bump to the current GNOME runtime.
 - `cargo --offline fetch/build` against the generated sources, the `--device=dri` and Secret Service permissions, and OAuth through the sandbox.
 - Flathub submission requirements (screenshots on a stable URL, release notes).

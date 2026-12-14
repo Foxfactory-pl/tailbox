@@ -50,6 +50,35 @@ pub(crate) fn check_consistency(
     problems
 }
 
+/// Crates of `Cargo.lock` (registry packages) whose checksum is missing from the committed
+/// `cargo-sources.json`: the Flatpak sources are out of date after a dependency change.
+/// Regenerate with `packaging/flatpak/generate-sources.sh`.
+pub(crate) fn stale_flatpak_sources(cargo_lock: &str, sources: &str) -> Vec<String> {
+    let Ok(lock) = toml::from_str::<toml::Table>(cargo_lock) else {
+        return vec!["Cargo.lock does not parse".into()];
+    };
+    let packages = lock
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice);
+    let mut missing = Vec::new();
+    for p in packages {
+        let field = |k: &str| p.get(k).and_then(toml::Value::as_str);
+        let (Some(name), Some(version), Some(source), Some(sum)) = (
+            field("name"),
+            field("version"),
+            field("source"),
+            field("checksum"),
+        ) else {
+            continue;
+        };
+        if source.starts_with("registry+") && !sources.contains(sum) {
+            missing.push(format!("{name} {version}"));
+        }
+    }
+    missing
+}
+
 /// The newest `tailbox_*.deb` among `(file name, modification time)` entries of `target/debian`
 /// (cargo-deb names it `tailbox_<version>-<revision>_<arch>.deb`).
 pub(crate) fn newest_deb<T: Ord + Copy>(entries: &[(String, T)]) -> Option<&str> {
@@ -97,6 +126,22 @@ mod tests {
         assert_eq!(workspace_version(t).as_deref(), Some("0.2.0"));
         assert_eq!(workspace_version("[package]\nversion = \"1\""), None);
         assert_eq!(workspace_version("not toml ["), None);
+    }
+
+    #[test]
+    fn flatpak_sources_follow_the_lockfile() {
+        let lock = "[[package]]\nname = \"a\"\nversion = \"1.0.0\"\n\
+                    source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+                    checksum = \"abc123\"\n\n[[package]]\nname = \"tailbox\"\nversion = \"0.1.0\"\n";
+        assert_eq!(
+            stale_flatpak_sources(lock, "... \"sha256\": \"abc123\" ..."),
+            Vec::<String>::new()
+        );
+        assert_eq!(stale_flatpak_sources(lock, "[]"), ["a 1.0.0"]);
+        assert_eq!(
+            stale_flatpak_sources("not toml [", ""),
+            ["Cargo.lock does not parse"]
+        );
     }
 
     #[test]
