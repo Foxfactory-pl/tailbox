@@ -51,11 +51,9 @@ impl FsDraftFiles {
 
 impl DraftFiles for FsDraftFiles {
     fn write(&self, name: &str, bytes: &[u8]) -> io::Result<()> {
-        std::fs::create_dir_all(&self.dir)?;
-        // Write next to the target and rename, so a crash never leaves half a file.
-        let tmp = self.dir.join(format!("{name}.tmp"));
-        std::fs::write(&tmp, bytes)?;
-        std::fs::rename(&tmp, self.dir.join(name))
+        // Drafts hold whole messages: private directory, private file, fsynced rename.
+        crate::fsutil::create_private_dir(&self.dir)?;
+        crate::fsutil::write_private_atomic(&self.dir, name, bytes)
     }
 
     fn remove(&self, name: &str) -> io::Result<()> {
@@ -82,6 +80,28 @@ impl DraftFiles for FsDraftFiles {
             out.push((entry.file_name().to_string_lossy().into_owned(), ms));
         }
         Ok(out)
+    }
+}
+
+/// [`DraftFiles`] for when there is no private place to keep drafts (no data directory): every
+/// write fails, so the failure is reported instead of writing into a shared location.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoDraftFiles;
+
+impl DraftFiles for NoDraftFiles {
+    fn write(&self, _name: &str, _bytes: &[u8]) -> io::Result<()> {
+        Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "no data directory for local drafts",
+        ))
+    }
+
+    fn remove(&self, _name: &str) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn list(&self) -> io::Result<Vec<(String, i64)>> {
+        Ok(Vec::new())
     }
 }
 

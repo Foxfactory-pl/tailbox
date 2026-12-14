@@ -71,8 +71,7 @@ fn get(name: &str) -> &'static [u8] {
     CORPUS
         .iter()
         .find(|(n, _)| *n == name)
-        .map(|(_, b)| *b)
-        .unwrap_or_default()
+        .map_or_default(|(_, b)| *b)
 }
 
 fn parsed(name: &str) -> ParsedMessage {

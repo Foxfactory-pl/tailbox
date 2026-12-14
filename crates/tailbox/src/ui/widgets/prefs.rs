@@ -29,10 +29,10 @@ pub fn apply_ui(ui: &UiConfig, scheme_forced: bool) {
             ColorScheme::Dark => adw::ColorScheme::ForceDark,
         });
     }
-    if !ui.animations {
-        if let Some(s) = gtk::Settings::default() {
-            s.set_gtk_enable_animations(false);
-        }
+    if !ui.animations
+        && let Some(s) = gtk::Settings::default()
+    {
+        s.set_gtk_enable_animations(false);
     }
 }
 

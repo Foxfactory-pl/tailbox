@@ -337,7 +337,8 @@ impl SyncEngine {
     }
 
     /// Fetch the text parts of `rows` (one batched call) and add them to the search index. A
-    /// message expunged meanwhile is skipped; any error aborts before anything is indexed.
+    /// message expunged meanwhile is skipped; a message the server refuses (permanent error)
+    /// is indexed by its headers only; any other error aborts before anything is indexed.
     async fn index_rows(&self, path: &str, rows: &[MessageSummary]) -> PortResult<()> {
         let mut texts = self.fetch_texts(path, rows).await?;
         let docs = rows
@@ -360,12 +361,32 @@ impl SyncEngine {
             return Ok(HashMap::new());
         }
         let uids: Vec<u32> = rows.iter().map(|r| r.id.uid).collect();
-        Ok(self
-            .imap
-            .fetch_text_parts(path, &uids)
-            .await?
-            .into_iter()
-            .collect())
+        match self.imap.fetch_text_parts(path, &uids).await {
+            Ok(parts) => Ok(parts.into_iter().collect()),
+            // One message the server cannot serve (BAD/NO for its part spec, an unusable
+            // structure) must not stop the whole folder: retry one by one and index the
+            // offending message by its headers only.
+            Err(PortError::Permanent(e)) if uids.len() > 1 => {
+                tracing::warn!(error = %e, "batched text fetch refused; retrying per message");
+                let mut texts = HashMap::new();
+                for uid in uids {
+                    match self.imap.fetch_text_parts(path, &[uid]).await {
+                        Ok(parts) => texts.extend(parts),
+                        Err(PortError::Permanent(e)) => {
+                            tracing::warn!(uid, error = %e, "message skipped: indexing headers only");
+                            texts.insert(uid, Vec::new());
+                        }
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(texts)
+            }
+            Err(PortError::Permanent(e)) => {
+                tracing::warn!(error = %e, "message skipped: indexing headers only");
+                Ok(uids.into_iter().map(|u| (u, Vec::new())).collect())
+            }
+            Err(e) => Err(e),
+        }
     }
 
     async fn write_docs(&self, docs: Vec<IndexDoc>) -> PortResult<()> {
@@ -386,11 +407,7 @@ impl SyncEngine {
 fn make_doc(row: &MessageSummary, text: &tailbox_mime::IndexText) -> IndexDoc {
     IndexDoc {
         id: row.id.clone(),
-        from: row
-            .from
-            .as_ref()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+        from: row.from.as_ref().map_or_default(ToString::to_string),
         to: row
             .to
             .iter()

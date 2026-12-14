@@ -115,8 +115,7 @@ pub fn visible_items(snap: &Snapshot) -> Vec<&MessageSummary> {
     } else {
         snap.app
             .current_list()
-            .map(|l| l.items.iter().collect())
-            .unwrap_or_default()
+            .map_or_default(|l| l.items.iter().collect())
     }
 }
 

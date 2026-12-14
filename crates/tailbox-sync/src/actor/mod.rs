@@ -100,7 +100,7 @@ use watch::Watched;
 
 /// How often an account without IDLE (setting off, or server without the extension) is
 /// polled with a full `sync_all(true)`: 5 minutes after the last full sync.
-pub const POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const POLL_INTERVAL: Duration = Duration::from_mins(5);
 
 /// A request to an [`AccountActor`]. Send it with [`ActorHandle::send`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -222,7 +222,12 @@ impl WeakActorHandle {
 enum Conn {
     Connecting,
     Online,
-    Backoff { until: Timestamp },
+    Backoff {
+        until: Timestamp,
+    },
+    /// The server rejected the credentials. Retrying would only hammer the login (and can lock
+    /// the account), so nothing happens until the user asks for a sync again.
+    NeedsCredentials,
 }
 
 /// The live command session.
@@ -431,8 +436,10 @@ impl AccountActor {
 
     /// Earliest timer of the current state (never called while `Connecting`).
     fn next_wakeup(&self) -> Option<Timestamp> {
-        if let Conn::Backoff { until } = self.conn {
-            return Some(until);
+        match self.conn {
+            Conn::Backoff { until } => return Some(until),
+            Conn::NeedsCredentials => return None,
+            _ => {}
         }
         [
             self.ops.next_wakeup(),
@@ -493,7 +500,6 @@ impl AccountActor {
             engine: Arc::clone(&engine),
         });
         self.conn = Conn::Online;
-        self.backoff.reset();
         self.reported_error = None;
         self.report(Connectivity::Online);
 
@@ -504,6 +510,10 @@ impl AccountActor {
         self.sync(&engine, None, new_mail).await;
         self.take_ticket(&None);
         if self.session.is_some() {
+            // Only a session that survived its first sync counts as a success. Resetting at
+            // login would make a message that kills the connection (an unparsable reply, say)
+            // reconnect after about a second, forever.
+            self.backoff.reset();
             self.start_idle(caps).await;
             self.schedule_poll();
         }
@@ -520,6 +530,12 @@ impl AccountActor {
                 });
                 self.reported_error = Some(msg);
             }
+        }
+        if matches!(e, PortError::Auth(_)) {
+            self.go_offline();
+            // Replace the backoff `go_offline` just armed: no automatic retry.
+            self.conn = Conn::NeedsCredentials;
+            return;
         }
         self.go_offline();
     }
@@ -565,6 +581,13 @@ impl AccountActor {
     /// Handle one command; `false` means stop.
     async fn command(&mut self, cmd: ActorCommand) -> bool {
         match cmd {
+            // An explicit refresh is the user's way to say the credentials were fixed.
+            ActorCommand::Sync { .. } | ActorCommand::SyncMailbox { .. }
+                if self.conn == Conn::NeedsCredentials =>
+            {
+                self.backoff.reset();
+                self.conn = Conn::Connecting;
+            }
             ActorCommand::Sync { new_mail } => self.requested_sync(None, new_mail).await,
             ActorCommand::SyncMailbox { path, new_mail } => {
                 self.requested_sync(Some(path), new_mail).await;

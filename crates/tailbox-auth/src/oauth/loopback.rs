@@ -155,9 +155,7 @@ fn check_callback(
             .map(|(_, v)| v.as_str())
     };
     if let Some(error) = get("error") {
-        let detail = get("error_description")
-            .map(|d| format!(": {d}"))
-            .unwrap_or_default();
+        let detail = get("error_description").map_or_default(|d| format!(": {d}"));
         return Err(PortError::Auth(format!(
             "the provider refused sign-in ({error}){detail}"
         )));

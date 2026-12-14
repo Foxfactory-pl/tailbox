@@ -60,6 +60,8 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         }
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    // Held until `run` returns.
+    let mut instance_lock = None;
     let mut ui_effects = None;
     let mut flags = FeatureFlags::default();
     let mut prefs: Arc<dyn PrefsStore> = Arc::new(MemoryPrefs::default());
@@ -71,10 +73,18 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             .map(EphemeralRoot::paths)
             .or_else(Paths::from_xdg)
         else {
-            eprintln!("tailbox: cannot determine the home directory");
-            return glib::ExitCode::FAILURE;
+            return startup_failed("Tailbox cannot determine your home directory.");
         };
         let in_memory_secrets = ephemeral.is_some();
+        // Two instances would both run the sync actors and the outbox (double sends) and
+        // overwrite each other's config. Keep the lock for the life of the process.
+        if ephemeral.is_none() {
+            match take_instance_lock(&paths) {
+                Ok(Some(lock)) => instance_lock = Some(lock),
+                Ok(None) => return hand_over_to_running_instance(),
+                Err(e) => eprintln!("tailbox: cannot take the instance lock ({e}); continuing"),
+            }
+        }
         let started = rt
             .handle()
             .block_on(start_live(&paths, clock.clone(), in_memory_secrets));
@@ -85,15 +95,19 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
                 prefs = live.config_store();
                 Arc::new(live)
             }
-            Err(e) => {
-                eprintln!("tailbox: {e}");
-                return glib::ExitCode::FAILURE;
-            }
+            Err(e) => return startup_failed(&e),
         }
     };
     if options.demo {
         // A demo must not write into the user's data directory.
-        super::compose_dialog::set_drafts_dir(std::env::temp_dir().join("tailbox-demo-drafts"));
+        // A random 0700 directory, so no other user can pre-create or read it.
+        match tempfile::Builder::new()
+            .prefix("tailbox-demo-drafts-")
+            .tempdir()
+        {
+            Ok(dir) => super::compose_dialog::set_drafts_dir(dir.keep()),
+            Err(e) => eprintln!("tailbox: demo drafts will not be saved: {e}"),
+        }
     }
     if let Some(root) = &ephemeral {
         super::compose_dialog::set_drafts_dir(root.drafts_dir());
@@ -237,7 +251,63 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     let code = app.run_with_args::<&str>(&[]);
     drop(rt);
     drop(ephemeral);
+    drop(instance_lock);
     code
+}
+
+/// Start-up failed before there was a window (broken `config.toml`, no Secret Service, locked
+/// database). Launched from the desktop there is no terminal, so say it in a window; the exit
+/// code stays a failure.
+fn startup_failed(message: &str) -> glib::ExitCode {
+    eprintln!("tailbox: {message}");
+    let message = message.to_owned();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.connect_activate(move |app| {
+        let page = adw::StatusPage::builder()
+            .icon_name("dialog-error-symbolic")
+            .title("Tailbox cannot start")
+            .description(glib::markup_escape_text(&message))
+            .vexpand(true)
+            .build();
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&adw::HeaderBar::new());
+        toolbar.set_content(Some(&page));
+        adw::ApplicationWindow::builder()
+            .application(app)
+            .title("Tailbox")
+            .default_width(520)
+            .default_height(380)
+            .content(&toolbar)
+            .build()
+            .present();
+    });
+    app.run_with_args::<&str>(&[]);
+    glib::ExitCode::FAILURE
+}
+
+/// Lock `tailbox.lock` in the runtime directory (the data directory when there is none).
+/// `Ok(None)`: another Tailbox already runs.
+fn take_instance_lock(paths: &Paths) -> std::io::Result<Option<std::fs::File>> {
+    let runtime = glib::user_runtime_dir();
+    let dir = if runtime.is_dir() {
+        runtime
+    } else {
+        crate::fsutil::create_private_dir(&paths.data_dir)?;
+        paths.data_dir.clone()
+    };
+    crate::fsutil::try_lock_exclusive(&dir.join("tailbox.lock"))
+}
+
+/// A Tailbox is already running: ask it (through the unique `GApplication`) to show its window,
+/// and exit without starting a second backend.
+fn hand_over_to_running_instance() -> glib::ExitCode {
+    adw::Application::builder()
+        .application_id(APP_ID)
+        .build()
+        .run_with_args::<&str>(&[])
 }
 
 /// Open config, storage, keyring and HTTP client, then start the live backend (on the
@@ -307,8 +377,13 @@ async fn show_ui_effects(
             Effect::NewMail(mail) => {
                 let Some(w) = win.upgrade() else { continue };
                 if let Some(plan) = crate::vm::notify::plan(&mail, &w.focus_state()) {
+                    let plan = if w.notification_content() {
+                        plan
+                    } else {
+                        crate::vm::notify::redact(plan)
+                    };
                     let n = gio::Notification::new(&plan.title);
-                    n.set_body(Some(&plan.body));
+                    n.set_body((!plan.body.is_empty()).then_some(plan.body.as_str()));
                     n.set_default_action_and_target_value(
                         "app.open-message",
                         Some(&plan.target.encode().to_variant()),

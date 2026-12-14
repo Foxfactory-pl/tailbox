@@ -48,10 +48,8 @@ pub(super) fn new(html: &str, allow_remote_images: bool) -> gtk::Widget {
         let clicked = action
             .as_ref()
             .is_some_and(|a| a.navigation_type() == NavigationType::LinkClicked);
-        if clicked {
-            if let Some(uri) = action.and_then(|a| a.request()).and_then(|r| r.uri()) {
-                let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
-            }
+        if clicked && let Some(uri) = action.and_then(|a| a.request()).and_then(|r| r.uri()) {
+            let _ = gio::AppInfo::launch_default_for_uri(&uri, None::<&gio::AppLaunchContext>);
         }
         // Only the initial `load_html` may happen inside the view.
         if clicked || kind == PolicyDecisionType::NewWindowAction {

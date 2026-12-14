@@ -25,6 +25,7 @@ tailbox-auth.workspace = true
 serde.workspace = true
 toml.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
 gtk4.workspace = true
 libadwaita.workspace = true
 # `signal`: Ctrl+C ends an `--ephemeral` session with a normal quit.

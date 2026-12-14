@@ -254,6 +254,25 @@ async fn gmail_oauth_sign_in_end_to_end() {
 }
 
 #[tokio::test]
+async fn oauth_is_refused_for_foreign_hosts() {
+    let browser = Arc::new(ScriptedBrowser::new(Answer::Code));
+    let f = fx_with(browser.clone(), google_overrides());
+    let drafts = f.setup.discover("me@gmail.com").await.unwrap();
+    let mut evil = drafts[0].clone();
+    evil.smtp.host = "smtp.evil.example".into();
+    let err = f
+        .setup
+        .sign_in_oauth(&evil, OAuthProvider::Google)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, PortError::Permanent(_)));
+    // Nothing was opened, probed or stored.
+    assert!(f.probe.calls().is_empty());
+    assert!(f.secrets.is_empty());
+    assert!(f.http.requests().is_empty());
+}
+
+#[tokio::test]
 async fn oauth_probe_failure_stores_nothing() {
     let browser = Arc::new(ScriptedBrowser::new(Answer::Code));
     let f = fx_with(browser, google_overrides());

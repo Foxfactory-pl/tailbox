@@ -134,14 +134,12 @@ pub fn list_vm(snap: &Snapshot, ctx: TimeCtx) -> ListVm {
     }
     let recipient = shows_recipient(snap);
     let list = snap.app.current_list();
-    let rows: Vec<RowVm> = list
-        .map(|l| {
-            l.items
-                .iter()
-                .map(|m| row(snap, m, ctx, recipient))
-                .collect()
-        })
-        .unwrap_or_default();
+    let rows: Vec<RowVm> = list.map_or_default(|l| {
+        l.items
+            .iter()
+            .map(|m| row(snap, m, ctx, recipient))
+            .collect()
+    });
     let loading = list.is_some_and(|l| l.loading);
     let empty = if snap.app.accounts.is_empty() {
         Some(EmptyKind::NoAccounts)

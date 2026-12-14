@@ -29,6 +29,9 @@ pub struct FeatureFlags {
     pub signatures: bool,
     /// Desktop notifications for new mail.
     pub notifications: bool,
+    /// Name the sender and subject in notifications (off: "New message" only, so nothing shows
+    /// on a lock screen or a shared screen).
+    pub notification_content: bool,
     /// Show the full folder tree in the sidebar.
     pub folder_tree: bool,
 }
@@ -46,6 +49,7 @@ impl Default for FeatureFlags {
             webkit_view: false,
             signatures: false,
             notifications: true,
+            notification_content: true,
             folder_tree: true,
         }
     }
@@ -82,6 +86,7 @@ mod tests {
                 webkit_view: false,
                 signatures: false,
                 notifications: true,
+                notification_content: true,
                 folder_tree: true,
             }
         );
@@ -90,7 +95,8 @@ mod tests {
             toml,
             "threading = false\nsingle_key_shortcuts = false\nstar = false\npriority = false\n\
              read_receipts = false\nhtml_compose = false\nremote_images = false\n\
-             webkit_view = false\nsignatures = false\nnotifications = true\nfolder_tree = true\n"
+             webkit_view = false\nsignatures = false\nnotifications = true\n\
+             notification_content = true\nfolder_tree = true\n"
         );
     }
 }

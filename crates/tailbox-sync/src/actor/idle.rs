@@ -16,6 +16,7 @@ use crate::connect::{IdleEvent, ImapConnector};
 use crate::settings::SyncSettings;
 use crate::time::sleep;
 use std::sync::Arc;
+use tailbox_core::PortError;
 
 /// Salt mixed into the account seed so the IDLE jitter differs from the command session's.
 const IDLE_SEED_SALT: u64 = 0x1D1E_5EED_0000_0001;
@@ -56,7 +57,14 @@ pub(super) async fn run(
                     }
                 }
             },
-            Err(e) => tracing::info!(mailbox = %path, error = %e, "IDLE connect failed"),
+            Err(e) => {
+                tracing::info!(mailbox = %path, error = %e, "IDLE connect failed");
+                if matches!(e, PortError::Auth(_)) {
+                    // Rejected credentials: the command session reports it, and a second
+                    // login attempt per backoff step only risks a lockout.
+                    return;
+                }
+            }
         }
         if actor.upgrade().is_none() {
             return;

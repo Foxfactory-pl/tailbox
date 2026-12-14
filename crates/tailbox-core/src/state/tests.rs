@@ -90,8 +90,7 @@ fn loaded(n: u32) -> AppState {
 
 fn items(s: &AppState) -> Vec<u32> {
     s.current_list()
-        .map(|l| l.items.iter().map(|m| m.id.uid).collect())
-        .unwrap_or_default()
+        .map_or_default(|l| l.items.iter().map(|m| m.id.uid).collect())
 }
 
 fn op(kind: OpKind, ids: Vec<MessageId>, secs: i64) -> Action {

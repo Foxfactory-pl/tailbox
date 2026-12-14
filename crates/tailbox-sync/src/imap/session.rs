@@ -280,15 +280,16 @@ impl<S: ImapStream> Conn<S> {
         .await?;
         let uidvalidity = validity
             .ok_or_else(|| PortError::Permanent("SELECT reported no UIDVALIDITY".into()))?;
-        if let Some(p) = previous {
-            if p.path == path && p.uidvalidity != uidvalidity {
-                tracing::warn!(
-                    path,
-                    old = p.uidvalidity,
-                    new = uidvalidity,
-                    "UIDVALIDITY changed"
-                );
-            }
+        if let Some(p) = previous
+            && p.path == path
+            && p.uidvalidity != uidvalidity
+        {
+            tracing::warn!(
+                path,
+                old = p.uidvalidity,
+                new = uidvalidity,
+                "UIDVALIDITY changed"
+            );
         }
         self.selected = Some(Selected {
             path: path.to_owned(),

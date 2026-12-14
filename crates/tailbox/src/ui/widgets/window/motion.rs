@@ -195,10 +195,10 @@ impl Window {
             if !tracking.replace(false) {
                 return;
             }
-            if let (Some(win), Some(frame)) = (weak.upgrade(), f.upgrade()) {
-                if let Some(id) = frame.id() {
-                    win.swipe_end(&id);
-                }
+            if let (Some(win), Some(frame)) = (weak.upgrade(), f.upgrade())
+                && let Some(id) = frame.id()
+            {
+                win.swipe_end(&id);
             }
         });
         frame.add_controller(scroll);

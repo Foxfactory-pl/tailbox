@@ -107,7 +107,7 @@ tailbox/
 - `MessageId { account, mailbox, uidvalidity, uid }`. This is the stable key, and a UIDVALIDITY change invalidates it.
 - `MessageSummary { id, from, to, subject, date, flags, preview (≤140 chars), has_attachments, size, thread_key }`
 - `Flags` bitset (`Seen, Answered, Flagged, Deleted, Draft, Junk`)
-- `FeatureFlags { threading, single_key_shortcuts, star, priority, read_receipts, html_compose, remote_images, webkit_view, signatures, notifications, folder_tree }` with `Default` = the table in §1.1.
+- `FeatureFlags { threading, single_key_shortcuts, star, priority, read_receipts, html_compose, remote_images, webkit_view, signatures, notifications, notification_content, folder_tree }` with `Default` = the table in §1.1.
 - `AppState { accounts, selection, lists, reader, search, toasts, pending_ops, connectivity, settings }`
 - `Action`: user intents (`Delete(ids)`, `Undo(op_id)`, `Search(q)` …) and runtime events (`HeadersSynced`, `OpFailed` …)
 - `Effect`: `Sync(account)`, `FetchBody(id)`, `EnqueueOp(op)`, `CancelOp(id)`, `Send(draft)`, `Notify(..)`, `PersistSettings`

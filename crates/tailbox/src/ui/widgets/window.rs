@@ -465,6 +465,13 @@ impl Window {
         }
     }
 
+    /// Whether notifications may name the sender and subject.
+    pub fn notification_content(&self) -> bool {
+        self.ctx()
+            .dispatcher
+            .with_snapshot(|s| s.app.settings.notification_content)
+    }
+
     /// Show a transient message that is not part of the state (backend errors).
     pub fn show_message(&self, text: &str) {
         let toast = adw::Toast::builder().title(text).timeout(5).build();
@@ -623,11 +630,11 @@ impl Window {
             let weak = self.downgrade();
             let id = t.id;
             toast.connect_dismissed(move |_| {
-                if let Some(w) = weak.upgrade() {
-                    if !w.imp().dismissing.get() {
-                        w.imp().toasts.borrow_mut().remove(&id);
-                        w.dispatch(Action::DismissToast(id));
-                    }
+                if let Some(w) = weak.upgrade()
+                    && !w.imp().dismissing.get()
+                {
+                    w.imp().toasts.borrow_mut().remove(&id);
+                    w.dispatch(Action::DismissToast(id));
                 }
             });
             imp.toast_overlay.add_toast(toast.clone());

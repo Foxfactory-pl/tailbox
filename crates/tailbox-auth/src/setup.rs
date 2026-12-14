@@ -12,6 +12,7 @@
 //! `tailbox-sync`'s IMAP/SMTP adapters), so this crate does not depend on `tailbox-sync`.
 //! Secrets are written to the [`SecretStore`] only after the probe succeeded.
 
+use crate::discovery::autoconfig::oauth_hosts_match;
 use crate::discovery::{DiscoveredConfig, Discovery, DiscoverySource};
 use crate::http::HttpClient;
 use crate::oauth::{OAuth2Auth, OAuthClient, sign_in};
@@ -266,12 +267,20 @@ impl AccountSetup {
     /// servers, then store the refresh token.
     ///
     /// # Errors
-    /// See [`crate::oauth::sign_in`]; plus the probe's errors. Nothing is stored on error.
+    /// [`PortError::Permanent`] when the draft's IMAP or SMTP host does not belong to
+    /// `provider` (the token would be sent to a foreign host); see [`crate::oauth::sign_in`];
+    /// plus the probe's errors. Nothing is stored on error.
     pub async fn sign_in_oauth(
         &self,
         draft: &AccountDraft,
         provider: OAuthProvider,
     ) -> PortResult<VerifiedAccount> {
+        if !oauth_hosts_match(provider, &draft.imap.host, &draft.smtp.host) {
+            return Err(PortError::Permanent(format!(
+                "OAuth2 sign-in is only possible with the provider's own servers, not {} / {}",
+                draft.imap.host, draft.smtp.host
+            )));
+        }
         let client = self.oauth_client(provider);
         let tokens = sign_in(
             &client,

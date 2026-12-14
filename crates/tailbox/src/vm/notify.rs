@@ -109,10 +109,7 @@ pub struct NotificationVm {
 
 /// Collapse whitespace and control characters and cut to [`MAX_LINE`] characters.
 fn tidy(s: &str) -> String {
-    let s: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
+    let s = tailbox_mime::strip_untrusted_display(s);
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().count() <= MAX_LINE {
         return s;
@@ -134,6 +131,17 @@ fn subject(m: &MessageSummary) -> String {
     } else {
         s
     }
+}
+
+/// The notification without sender and subject, for when the user keeps message details off
+/// the screen (`FeatureFlags::notification_content` off). A group keeps its count.
+#[must_use]
+pub fn redact(mut vm: NotificationVm) -> NotificationVm {
+    if matches!(vm.target, OpenTarget::Message(_)) {
+        vm.title = "New message".into();
+    }
+    vm.body = String::new();
+    vm
 }
 
 /// Decide the notification for `mail` (unread arrivals, newest or oldest first).
@@ -201,6 +209,17 @@ mod tests {
         active: false,
         view: View::Unified,
     };
+
+    #[test]
+    fn redacted_notification_names_nobody() {
+        let one = plan(&[msg("a", 1, "Secret plans", "Ann")], &HIDDEN).unwrap();
+        let r = redact(one.clone());
+        assert_eq!((r.title.as_str(), r.body.as_str()), ("New message", ""));
+        assert_eq!(r.target, one.target);
+        let mail = [msg("a", 1, "x", "Ann"), msg("a", 2, "y", "Bob")];
+        let r = redact(plan(&mail, &HIDDEN).unwrap());
+        assert_eq!((r.title.as_str(), r.body.as_str()), ("2 new messages", ""));
+    }
 
     #[test]
     fn nothing_new_nothing_shown() {

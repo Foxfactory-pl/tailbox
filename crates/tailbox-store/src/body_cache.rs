@@ -25,15 +25,20 @@ use crate::db::{open_private_db, restrict_side_files};
 use crate::error::{StoreError, db_err, io_err};
 use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use rusqlite_migration::{M, Migrations};
+use std::collections::HashSet;
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 use tailbox_core::{BodyCache, MessageId, PortResult};
 
 /// Default size cap of the body cache: 500 MB (DESIGN.md §2.4).
 pub const DEFAULT_BODY_CACHE_CAP: u64 = 500 * 1024 * 1024;
+
+/// Orphan files younger than this are left alone by the open-time sweep.
+const ORPHAN_MIN_AGE: Duration = Duration::from_secs(60);
 
 /// File name of the index database inside the cache root.
 const INDEX_FILE: &str = "index.sqlite";
@@ -89,10 +94,58 @@ impl BodyCacheDir {
             cap: cap_bytes,
             index: Mutex::new(conn),
         };
+        // A crash between writing a body and committing its row leaves files nothing points
+        // at; reclaim them (a failure here must not keep the app from starting).
+        if let Err(e) = cache.sweep_orphans(ORPHAN_MIN_AGE) {
+            tracing::warn!(error = %e, "body cache sweep failed");
+        }
         cache
             .evict_now()
             .map_err(|e| StoreError::Io(std::io::Error::other(e)))?;
         Ok(cache)
+    }
+
+    /// Delete `*.tmp` files and body files that have no index row and are older than
+    /// `min_age` (younger ones may belong to a write that is still in flight).
+    fn sweep_orphans(&self, min_age: Duration) -> std::io::Result<()> {
+        let known: HashSet<String> = {
+            let conn = self.conn();
+            let mut st = conn
+                .prepare("SELECT file FROM entries")
+                .map_err(std::io::Error::other)?;
+            let rows = st
+                .query_map([], |r| r.get(0))
+                .map_err(std::io::Error::other)?;
+            rows.collect::<Result<_, _>>()
+                .map_err(std::io::Error::other)?
+        };
+        for shard in fs::read_dir(&self.root)? {
+            let shard = shard?;
+            if !shard.file_type()?.is_dir() {
+                continue;
+            }
+            for entry in fs::read_dir(shard.path())? {
+                let entry = entry?;
+                let name = format!(
+                    "{}/{}",
+                    shard.file_name().to_string_lossy(),
+                    entry.file_name().to_string_lossy()
+                );
+                let old_enough = entry
+                    .metadata()?
+                    .modified()
+                    .ok()
+                    .and_then(|m| m.elapsed().ok())
+                    .is_some_and(|age| age >= min_age);
+                if old_enough
+                    && !known.contains(&name)
+                    && let Err(e) = remove_file_if_exists(&entry.path())
+                {
+                    tracing::warn!(file = %name, error = %e, "cannot remove orphan body file");
+                }
+            }
+        }
+        Ok(())
     }
 
     /// The configured size cap in bytes.
@@ -243,7 +296,11 @@ fn evict(tx: &Transaction<'_>, root: &Path, cap: u64) -> PortResult<()> {
             break;
         }
         delete_entry(tx, &file).map_err(db_err)?;
-        remove_file_if_exists(&root.join(&file)).map_err(io_err)?;
+        // A file that cannot be unlinked must not wedge the cache; the open-time sweep
+        // reclaims it later.
+        if let Err(e) = remove_file_if_exists(&root.join(&file)) {
+            tracing::warn!(%file, error = %e, "cannot remove evicted body file");
+        }
         total -= size;
     }
     Ok(())
@@ -520,6 +577,26 @@ mod tests {
     }
 
     #[test]
+    fn sweep_removes_orphans_and_temp_files_but_keeps_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = BodyCacheDir::open(dir.path()).unwrap();
+        cache.put(&mid(1), b"kept").unwrap();
+        let kept = file_of(&cache, &mid(1));
+        let shard = cache.root.join("ab");
+        create_private_dir(&shard).unwrap();
+        let (orphan, tmp) = (shard.join("orphan.eml"), shard.join("x.tmp"));
+        fs::write(&orphan, b"nobody points here").unwrap();
+        fs::write(&tmp, b"half").unwrap();
+        // Fresh files may be an in-flight write: left alone with a grace period.
+        cache.sweep_orphans(Duration::from_secs(3600)).unwrap();
+        assert!(orphan.exists() && tmp.exists());
+        cache.sweep_orphans(Duration::ZERO).unwrap();
+        assert!(!orphan.exists() && !tmp.exists());
+        assert!(kept.exists());
+        assert_eq!(cache.get(&mid(1)).unwrap().unwrap(), b"kept");
+    }
+
+    #[test]
     fn stale_temp_files_are_replaced() {
         let dir = tempfile::tempdir().unwrap();
         let cache = BodyCacheDir::open(dir.path()).unwrap();
@@ -589,11 +666,10 @@ mod tests {
         fs::write(path.join("x"), b"").unwrap();
         assert!(matches!(cache.get(&mid(1)), Err(PortError::Storage(_))));
         assert!(matches!(cache.remove(&mid(1)), Err(PortError::Storage(_))));
-        // Eviction has to remove it too and fails the same way.
-        assert!(matches!(
-            cache.put(&mid(2), b"12345678"),
-            Err(PortError::Storage(_))
-        ));
+        // Eviction cannot unlink it either; that is logged and does not fail the put (the
+        // open-time sweep reclaims such files later).
+        cache.put(&mid(2), b"12345678").unwrap();
+        assert_eq!(cache.get(&mid(2)).unwrap().unwrap(), b"12345678");
         // Writing into a read-only shard fails.
         let shard = cache
             .root

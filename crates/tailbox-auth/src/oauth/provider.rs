@@ -36,7 +36,9 @@ struct AccessToken {
 ///   [`Clock`]); otherwise the refresh token is exchanged.
 /// - All callers go through one async mutex, so concurrent `credentials()` calls during a
 ///   refresh wait for it and share its result: one token request, not N.
-/// - A rotated refresh token returned by the provider replaces the stored one.
+/// - A rotated refresh token returned by the provider replaces the stored one. If the store
+///   write fails the new token is kept in memory and written again on a later call, and the
+///   fresh access token is handed out regardless.
 /// - [`AuthProvider::invalidate`] (after the server rejected the token) drops the cached
 ///   access token, so the next call refreshes.
 /// - An expired or revoked refresh token yields [`PortError::Auth`]: the UI asks the user
@@ -49,6 +51,10 @@ pub struct OAuth2Auth {
     http: Arc<dyn HttpClient>,
     clock: Arc<dyn Clock>,
     cached: Mutex<Option<AccessToken>>,
+    /// A rotated refresh token the store could not take yet. Only touched while `cached` is
+    /// held. It is the live token (the provider may have invalidated the stored one), so it
+    /// is used for the next refresh and written again on the next call.
+    pending: Mutex<Option<Secret>>,
 }
 
 impl std::fmt::Debug for OAuth2Auth {
@@ -79,6 +85,7 @@ impl OAuth2Auth {
             http,
             clock,
             cached: Mutex::new(None),
+            pending: Mutex::new(None),
         }
     }
 
@@ -104,6 +111,19 @@ impl OAuth2Auth {
         store.set(&refresh_token_key(account), token).await
     }
 
+    /// Write a rotated refresh token that is waiting for the store; keep it on failure.
+    async fn flush_pending(&self, pending: &mut Option<Secret>) {
+        let Some(token) = pending.clone() else { return };
+        match self.store.set(&self.key, token).await {
+            Ok(()) => *pending = None,
+            Err(e) => tracing::warn!(
+                account = %self.key.account,
+                error = %e,
+                "could not store the rotated refresh token; will retry"
+            ),
+        }
+    }
+
     fn credentials_from(&self, token: &Secret) -> Credentials {
         Credentials::OAuth2 {
             user: self.user.clone(),
@@ -116,15 +136,20 @@ impl OAuth2Auth {
 impl AuthProvider for OAuth2Auth {
     async fn credentials(&self) -> PortResult<Credentials> {
         let mut cached = self.cached.lock().await;
+        let mut pending = self.pending.lock().await;
+        self.flush_pending(&mut pending).await;
         let now = self.clock.now();
-        if let Some(t) = cached.as_ref() {
-            if now.0 < t.expires_at.0.saturating_sub(REFRESH_MARGIN_MS) {
-                return Ok(self.credentials_from(&t.token));
-            }
+        if let Some(t) = cached.as_ref()
+            && now.0 < t.expires_at.0.saturating_sub(REFRESH_MARGIN_MS)
+        {
+            return Ok(self.credentials_from(&t.token));
         }
-        let refresh_token = self.store.get(&self.key).await?.ok_or_else(|| {
-            PortError::Auth(format!("account {} is not signed in", self.key.account))
-        })?;
+        let refresh_token = match pending.clone() {
+            Some(t) => t,
+            None => self.store.get(&self.key).await?.ok_or_else(|| {
+                PortError::Auth(format!("account {} is not signed in", self.key.account))
+            })?,
+        };
         tracing::debug!(account = %self.key.account, "refreshing OAuth access token");
         let tokens = refresh(
             &self.client,
@@ -133,18 +158,17 @@ impl AuthProvider for OAuth2Auth {
             self.clock.as_ref(),
         )
         .await?;
-        if let Some(rotated) = tokens
-            .refresh_token
-            .as_ref()
-            .filter(|t| **t != refresh_token)
-        {
-            self.store.set(&self.key, rotated.clone()).await?;
-        }
         let creds = self.credentials_from(&tokens.access_token);
         *cached = Some(AccessToken {
             token: tokens.access_token,
             expires_at: tokens.expires_at,
         });
+        if let Some(rotated) = tokens.refresh_token.filter(|t| *t != refresh_token) {
+            // The access token is already cached; a failing keyring must not lose the
+            // rotated refresh token with it.
+            *pending = Some(rotated);
+            self.flush_pending(&mut pending).await;
+        }
         Ok(creds)
     }
 
@@ -268,6 +292,65 @@ mod tests {
         );
     }
 
+    /// A store whose first `set` fails.
+    #[derive(Debug)]
+    struct FlakySet {
+        inner: FakeSecretStore,
+        fail: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait]
+    impl SecretStore for FlakySet {
+        async fn get(&self, key: &SecretKey) -> PortResult<Option<Secret>> {
+            self.inner.get(key).await
+        }
+        async fn set(&self, key: &SecretKey, value: Secret) -> PortResult<()> {
+            if self.fail.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                return Err(PortError::Storage("keyring locked".into()));
+            }
+            self.inner.set(key, value).await
+        }
+        async fn delete(&self, key: &SecretKey) -> PortResult<()> {
+            self.inner.delete(key).await
+        }
+    }
+
+    #[tokio::test]
+    async fn rotated_token_survives_a_failing_keyring_write() {
+        let http = FakeHttp::new();
+        let inner = FakeSecretStore::new();
+        let key = refresh_token_key(&AccountId::new("a"));
+        inner.insert(key.clone(), Secret::new("rt-1"));
+        let store = Arc::new(FlakySet {
+            inner: inner.clone(),
+            fail: true.into(),
+        });
+        let clock = FakeClock::at(Timestamp(T0));
+        let auth = OAuth2Auth::new(
+            &AccountId::new("a"),
+            "me@gmail.com",
+            test_client(),
+            store,
+            Arc::new(http.clone()),
+            Arc::new(clock.clone()),
+        );
+        http.on_post(TOKEN_URL, 200, token_json("at-2", Some("rt-2"), Some(3600)));
+        http.on_post(TOKEN_URL, 200, token_json("at-3", Some("rt-3"), Some(3600)));
+        // The access token is handed out although the store write failed.
+        assert_eq!(token(&auth.credentials().await.unwrap()), "at-2");
+        assert_eq!(inner.peek(&key).unwrap().expose(), "rt-1");
+        // The next call retries the write while the cached token is still valid.
+        assert_eq!(token(&auth.credentials().await.unwrap()), "at-2");
+        assert_eq!(inner.peek(&key).unwrap().expose(), "rt-2");
+        // A refresh after a failed write uses the rotated token, not the stale stored one.
+        auth.invalidate().await;
+        assert_eq!(token(&auth.credentials().await.unwrap()), "at-3");
+        assert_eq!(
+            http.requests()[1].form_value("refresh_token").as_deref(),
+            Some("rt-2")
+        );
+    }
+
     #[tokio::test]
     async fn invalidate_forces_a_refresh() {
         let f = fx();
@@ -342,7 +425,8 @@ mod tests {
             f.auth.credentials().await,
             Err(PortError::Storage("locked".into()))
         );
-        // A rotated token that cannot be stored: the error surfaces, nothing is cached.
+        // A rotated token that cannot be stored: the fresh access token is still handed out and
+        // the rotated refresh token is kept for a retry.
         let g = fx();
         g.http
             .on_post(TOKEN_URL, 200, token_json("at", Some("rt-9"), None));
@@ -356,11 +440,9 @@ mod tests {
             Arc::new(g.http.clone()),
             Arc::new(g.clock.clone()),
         );
-        assert_eq!(
-            auth.credentials().await,
-            Err(PortError::Storage("read-only".into()))
-        );
-        assert!(auth.cached.lock().await.is_none());
+        assert_eq!(token(&auth.credentials().await.unwrap()), "at");
+        assert!(auth.cached.lock().await.is_some());
+        assert_eq!(auth.pending.lock().await.as_ref().unwrap().expose(), "rt-9");
     }
 
     struct ReadOnlyStore(FakeSecretStore);

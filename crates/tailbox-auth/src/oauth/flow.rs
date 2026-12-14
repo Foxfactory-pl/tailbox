@@ -15,7 +15,7 @@ use std::time::Duration;
 use tailbox_core::{BrowserLauncher, Clock, PortError, PortResult, Secret, Timestamp};
 
 /// How long [`sign_in`] waits for the browser redirect (DESIGN.md §6).
-pub const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+pub const SIGN_IN_TIMEOUT: Duration = Duration::from_mins(5);
 
 /// Lifetime assumed when the token response has no `expires_in`.
 const DEFAULT_LIFETIME_SECS: u64 = 3600;
@@ -87,10 +87,7 @@ fn map_token_error(
 ) -> PortError {
     match err {
         RequestTokenError::ServerResponse(r) => {
-            let detail = r
-                .error_description()
-                .map(|d| format!(": {d}"))
-                .unwrap_or_default();
+            let detail = r.error_description().map_or_default(|d| format!(": {d}"));
             match r.error() {
                 BasicErrorResponseType::InvalidGrant => PortError::Auth(format!(
                     "the sign-in expired or was revoked; sign in again (invalid_grant{detail})"
