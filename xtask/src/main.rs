@@ -135,8 +135,8 @@ fn package_check() -> Result<(), String> {
 /// inside an `ubuntu:24.04` container (`packaging/docker/build-deb.sh`), see docs/PACKAGING.md.
 fn package() -> Result<(), String> {
     package_check()?;
-    run("cargo", &["build", "--release", "-p", "tailbox"])?;
-    run("cargo", &["deb", "-p", "tailbox", "--no-build"])
+    run("cargo", &["build", "--release", "--locked", "-p", "tailbox"])?;
+    run("cargo", &["deb", "-p", "tailbox", "--no-build", "--locked"])
 }
 
 /// Build the `.deb` on this machine and install it over whatever version is installed. The

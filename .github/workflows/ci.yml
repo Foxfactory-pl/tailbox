@@ -4,6 +4,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -12,16 +19,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: System packages
         run: sudo apt-get update && sudo apt-get install -y libgtk-4-dev libadwaita-1-dev blueprint-compiler appstream desktop-file-utils libwebkitgtk-6.0-dev
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy, llvm-tools-preview
-      - uses: Swatinem/rust-cache@v2
-      - uses: taiki-e/install-action@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          tool: cargo-nextest,cargo-llvm-cov,cargo-deny,typos-cli,cargo-deb
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2
+        with:
+          tool: cargo-nextest@0.9.152,cargo-llvm-cov@0.9.4,cargo-deny@0.22.3,typos-cli@1.53.0,cargo-deb@3.8.0
+      # Fails when Cargo.lock is out of date instead of silently rewriting it.
+      - name: Cargo.lock is up to date
+        run: cargo metadata --locked --format-version 1 > /dev/null
       - name: cargo xtask ci
         run: cargo xtask ci
       - name: AppStream and desktop file validation
