@@ -171,8 +171,9 @@ async fn dovecot_folders_append_flags_move_and_vanished() {
     assert_eq!(headers.len(), 2);
     assert!(String::from_utf8_lossy(&headers[0].header).contains("Subject: a"));
     assert_eq!(headers[1].flags, Flags::SEEN);
-    let text = imap.fetch_text_parts("INBOX", c).await.unwrap();
-    assert!(String::from_utf8_lossy(&text).contains("third"));
+    let texts = imap.fetch_text_parts("INBOX", &[a, c]).await.unwrap();
+    assert_eq!(texts.len(), 2);
+    assert!(String::from_utf8_lossy(&texts[1].1).contains("third"));
 
     imap.store_flags("INBOX", &[a], Flags::FLAGGED, Flags::EMPTY)
         .await

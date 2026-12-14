@@ -637,8 +637,8 @@ impl ImapPort for InboxMoveOffline {
     async fn fetch_raw(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
         self.0.fetch_raw(path, uid).await
     }
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
-        self.0.fetch_text_parts(path, uid).await
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>> {
+        self.0.fetch_text_parts(path, uids).await
     }
     async fn store_flags(
         &self,
@@ -685,7 +685,7 @@ async fn partial_success_retries_only_the_remaining_targets() {
     assert_eq!(flaky.fetch_headers("Archive", &[1]).await.unwrap().len(), 1);
     assert!(flaky.fetch_flags_since("Archive", 0).await.is_ok());
     assert!(flaky.fetch_raw("Archive", 1).await.is_ok());
-    assert!(flaky.fetch_text_parts("Archive", 1).await.is_ok());
+    assert!(flaky.fetch_text_parts("Archive", &[1]).await.is_ok());
     assert!(flaky.expunge("Drafts", &[]).await.is_ok());
     assert!(flaky.append("Drafts", Flags::EMPTY, b"x").await.is_ok());
     env.imap.clear_commands();

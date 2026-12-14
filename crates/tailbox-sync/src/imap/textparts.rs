@@ -1,4 +1,4 @@
-//! Selecting and assembling the text parts of a message (`ImapPort::fetch_text_parts`).
+//! Selecting and assembling the text parts of messages (`ImapPort::fetch_text_parts`).
 //!
 //! The search index needs the body text and the attachment names, never attachment bytes.
 //! [`plan`] walks a `BODYSTRUCTURE` and keeps the `text/plain` and `text/html` leaves that are

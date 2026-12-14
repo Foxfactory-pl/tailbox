@@ -94,8 +94,8 @@ impl ImapPort for Watched {
         self.watch(self.inner.fetch_raw(path, uid).await)
     }
 
-    async fn fetch_text_parts(&self, path: &str, uid: u32) -> PortResult<Vec<u8>> {
-        self.watch(self.inner.fetch_text_parts(path, uid).await)
+    async fn fetch_text_parts(&self, path: &str, uids: &[u32]) -> PortResult<Vec<(u32, Vec<u8>)>> {
+        self.watch(self.inner.fetch_text_parts(path, uids).await)
     }
 
     async fn store_flags(
@@ -166,7 +166,12 @@ mod tests {
             w.fetch_raw("INBOX", uid).await.unwrap(),
             b"Subject: a\r\n\r\nx"
         );
-        assert_eq!(w.fetch_text_parts("INBOX", uid).await.unwrap().len(), 15);
+        assert_eq!(
+            w.fetch_text_parts("INBOX", &[uid]).await.unwrap()[0]
+                .1
+                .len(),
+            15
+        );
         w.store_flags("INBOX", &[uid], Flags::SEEN, Flags::EMPTY)
             .await
             .unwrap();

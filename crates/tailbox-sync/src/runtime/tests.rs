@@ -917,7 +917,8 @@ async fn set_metered_pauses_the_index_and_resumes() {
             .iter()
             .filter(|c| c.ends_with("TEXT"))
             .count(),
-        3
+        1,
+        "one batched text fetch for the three messages"
     );
     h.shutdown().await;
 }

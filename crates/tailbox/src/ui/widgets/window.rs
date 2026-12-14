@@ -14,8 +14,8 @@ use crate::vm::list_motion::ListMotion;
 use crate::vm::selection::{self, ClickMode};
 use crate::vm::toasts::{toast_sync, toast_vms};
 use crate::vm::{
-    EmptyKind, ListVm, ReaderVm, RowVm, SidebarVm, TimeCtx, list_vm, neighbour, reader_vm,
-    sidebar_vm,
+    EmptyKind, ListVm, ReaderVm, RowVm, SidebarVm, TimeCtx, indexing_label, list_vm, neighbour,
+    reader_vm, sidebar_vm,
 };
 use gtk4::prelude::*;
 use gtk4::subclass::prelude::*;
@@ -158,7 +158,12 @@ impl Window {
         let weak = win.downgrade();
         ctx.dispatcher.subscribe(move |snap| {
             if let Some(w) = weak.upgrade() {
-                w.render(snap);
+                if snap.progress_only {
+                    // Hundreds of these per second while indexing: touch only the counter.
+                    w.render_indexing(indexing_label(snap));
+                } else {
+                    w.render(snap);
+                }
             }
         });
         win
@@ -469,9 +474,19 @@ impl Window {
             imp.sidebar_views.replace(views);
             imp.last_sidebar.replace(Some(vm.clone()));
         }
-        imp.indexing_label.set_visible(vm.indexing.is_some());
+        self.render_indexing(vm.indexing.clone());
+    }
+
+    /// The "Indexing N / M" label alone. Keeps `last_sidebar` in step so the next full render
+    /// does not rebuild the rows just because the counter moved.
+    fn render_indexing(&self, label: Option<String>) {
+        let imp = self.imp();
+        imp.indexing_label.set_visible(label.is_some());
         imp.indexing_label
-            .set_text(vm.indexing.as_deref().unwrap_or_default());
+            .set_text(label.as_deref().unwrap_or_default());
+        if let Some(last) = imp.last_sidebar.borrow_mut().as_mut() {
+            last.indexing = label;
+        }
     }
 
     fn render_list(&self, snap: &Snapshot, vm: &ListVm) {

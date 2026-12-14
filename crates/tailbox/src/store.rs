@@ -20,6 +20,10 @@ pub struct Snapshot {
     pub folders: BTreeMap<AccountId, Vec<FolderInfo>>,
     /// Bumps on every change; lets observers skip identical snapshots cheaply.
     pub revision: u64,
+    /// The last change only moved the indexing counter (one [`Action::IndexProgress`], which
+    /// has no other effect on the state), so observers may refresh just that counter instead
+    /// of everything. Initial indexing sends one such action per message.
+    pub progress_only: bool,
 }
 
 type Observer = Box<dyn Fn(&Snapshot)>;
@@ -66,7 +70,9 @@ impl Store {
 
     /// Run `action` through the reducer, forward the effects, notify the observers.
     pub fn dispatch(&mut self, action: Action) {
+        let progress = matches!(action, Action::IndexProgress { .. });
         let effects = reduce(&mut self.snapshot.app, action);
+        self.snapshot.progress_only = progress && effects.is_empty();
         for effect in effects {
             // An unbounded channel only fails when the runner is gone (shutdown): drop.
             let _ = self.effects.try_send(effect);
@@ -85,6 +91,7 @@ impl Store {
             BackendEvent::Action(action) => self.dispatch(action),
             BackendEvent::Folders { account, folders } => {
                 self.snapshot.folders.insert(account, folders);
+                self.snapshot.progress_only = false;
                 self.changed();
             }
         }
@@ -225,6 +232,36 @@ mod tests {
         s.dispatch(Action::Refresh);
         s.dispatch(Action::Refresh);
         assert_eq!(*seen.borrow(), vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn index_progress_alone_is_flagged_so_observers_can_skip_the_full_render() {
+        let (mut s, _rx) = store();
+        let acc = AccountId::new("a");
+        s.dispatch(Action::AccountsLoaded(vec![account("a", "Work")]));
+        assert!(!s.snapshot().progress_only);
+        let progress = |done| Action::IndexProgress {
+            account: acc.clone(),
+            done,
+            total: 10,
+        };
+        let before = s.snapshot().app.clone();
+        s.dispatch(progress(1));
+        assert!(s.snapshot().progress_only);
+        assert_eq!(s.snapshot().app.indexing.get(&acc).map(|p| p.done), Some(1));
+        // Nothing but the counter changed.
+        let mut expected = before;
+        expected.indexing = s.snapshot().app.indexing.clone();
+        assert_eq!(s.snapshot().app, expected);
+        // Every other kind of change renders everything again.
+        s.dispatch(Action::Refresh);
+        assert!(!s.snapshot().progress_only);
+        s.dispatch(progress(2));
+        s.apply(BackendEvent::Folders {
+            account: acc,
+            folders: vec![],
+        });
+        assert!(!s.snapshot().progress_only);
     }
 
     #[test]

@@ -68,14 +68,18 @@
 //!
 //! A step works on the first unfinished folder: a missing checkpoint (or one of another
 //! UIDVALIDITY) starts at the current UIDNEXT (later arrivals are indexed by header sync);
-//! the newest `settings.index_batch` server UIDs below the checkpoint are indexed from their
-//! text parts only (`fetch_text_parts`, never the whole message), with headers from the
-//! cached row or one `fetch_headers` for the batch. The checkpoint then moves to the lowest
-//! UID of the batch (or to 1 when the batch took the rest), the step sleeps
-//! `settings.index_throttle` and emits `IndexProgress`. A paused gate (metered network) makes
-//! the step return [`IndexStep::Paused`] before any IMAP command. A message expunged
-//! meanwhile (`NotFound`) is skipped; any other error aborts the step before the checkpoint
-//! moves, so a restart resumes from the last saved checkpoint.
+//! the newest `settings.index_batch` (50) server UIDs below the checkpoint are indexed from
+//! their text parts only (`fetch_text_parts`, never the whole message), with headers from the
+//! cached row or one `fetch_headers` for the batch. The text parts of the whole batch come
+//! from one `BODYSTRUCTURE` command plus one part fetch per group of equally structured
+//! messages, not two round trips per message. The step emits `IndexProgress` once per message
+//! of the batch (skipped and expunged ones count as processed), writes the documents once,
+//! moves the checkpoint to the lowest UID of the batch (or to 1 when the batch took the rest)
+//! and sleeps `settings.index_throttle`. A restart redoes at most one batch, so the counter
+//! can step back by up to one batch. A paused gate (metered network) makes the step return
+//! [`IndexStep::Paused`] before any IMAP command. A message expunged meanwhile is left out of
+//! the port's answer and skipped; any other error aborts the step before anything is written
+//! and before the checkpoint moves, so a restart resumes from the last saved checkpoint.
 //!
 //! Header sync indexes newly arrived messages of eligible folders that already have a
 //! checkpoint (only `uid >= lowest_indexed_uid`, so the two never overlap), which keeps mail

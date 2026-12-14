@@ -28,4 +28,4 @@ pub use empty::{EmptyKind, EmptyPage};
 pub use format::TimeCtx;
 pub use list::{ListVm, RowVm, list_vm, neighbour};
 pub use reader::{BlockVm, ChipVm, MessageVm, ReaderVm, reader_vm};
-pub use sidebar::{AccountVm, FolderRowVm, NavRow, SidebarVm, sidebar_vm};
+pub use sidebar::{AccountVm, FolderRowVm, NavRow, SidebarVm, indexing_label, sidebar_vm};

@@ -12,7 +12,7 @@ pub struct SyncSettings {
     pub index_spam: bool,
     /// Keep a second connection in IDLE on INBOX (feature flag `notifications`).
     pub idle: bool,
-    /// UIDs per batch of the initial full index (200).
+    /// UIDs per batch of the initial full index (50).
     pub index_batch: usize,
     /// Pause between two index batches, to throttle bandwidth (50 ms).
     pub index_throttle: Duration,
@@ -45,7 +45,7 @@ impl Default for SyncSettings {
             index_trash: false,
             index_spam: false,
             idle: true,
-            index_batch: 200,
+            index_batch: 50,
             index_throttle: Duration::from_millis(50),
             initial_headers: 200,
             header_batch: 500,
@@ -69,7 +69,7 @@ mod tests {
     fn defaults_match_design() {
         let s = SyncSettings::default();
         assert!(!s.index_trash && !s.index_spam && s.idle);
-        assert_eq!(s.index_batch, 200);
+        assert_eq!(s.index_batch, 50);
         assert_eq!(s.idle_reissue, Duration::from_secs(1500));
     }
 }
