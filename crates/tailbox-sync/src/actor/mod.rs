@@ -222,7 +222,12 @@ impl WeakActorHandle {
 enum Conn {
     Connecting,
     Online,
-    Backoff { until: Timestamp },
+    Backoff {
+        until: Timestamp,
+    },
+    /// The server rejected the credentials. Retrying would only hammer the login (and can lock
+    /// the account), so nothing happens until the user asks for a sync again.
+    NeedsCredentials,
 }
 
 /// The live command session.
@@ -431,8 +436,10 @@ impl AccountActor {
 
     /// Earliest timer of the current state (never called while `Connecting`).
     fn next_wakeup(&self) -> Option<Timestamp> {
-        if let Conn::Backoff { until } = self.conn {
-            return Some(until);
+        match self.conn {
+            Conn::Backoff { until } => return Some(until),
+            Conn::NeedsCredentials => return None,
+            _ => {}
         }
         [
             self.ops.next_wakeup(),
@@ -524,6 +531,12 @@ impl AccountActor {
                 self.reported_error = Some(msg);
             }
         }
+        if matches!(e, PortError::Auth(_)) {
+            self.go_offline();
+            // Replace the backoff `go_offline` just armed: no automatic retry.
+            self.conn = Conn::NeedsCredentials;
+            return;
+        }
         self.go_offline();
     }
 
@@ -568,6 +581,13 @@ impl AccountActor {
     /// Handle one command; `false` means stop.
     async fn command(&mut self, cmd: ActorCommand) -> bool {
         match cmd {
+            // An explicit refresh is the user's way to say the credentials were fixed.
+            ActorCommand::Sync { .. } | ActorCommand::SyncMailbox { .. }
+                if self.conn == Conn::NeedsCredentials =>
+            {
+                self.backoff.reset();
+                self.conn = Conn::Connecting;
+            }
             ActorCommand::Sync { new_mail } => self.requested_sync(None, new_mail).await,
             ActorCommand::SyncMailbox { path, new_mail } => {
                 self.requested_sync(Some(path), new_mail).await;

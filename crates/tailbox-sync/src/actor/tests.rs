@@ -274,19 +274,22 @@ async fn server_without_idle_is_polled() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn auth_failure_is_reported_once_and_retried() {
+async fn auth_failure_is_reported_once_and_not_retried_until_a_sync_is_requested() {
     let env = TestEnv::new();
     env.connector
         .probe()
         .fail_always(PortError::Auth("bad password".into()));
     let rec = Recording::new(&env);
     let (h, task, mut ev) = spawn_with(&env, Arc::new(rec.clone()));
-    ev.settle(Duration::from_secs(10)).await;
-    assert!(rec.attempts_since(env.clock.now()).len() >= 3);
+    ev.settle(mins(30)).await;
+    // One login attempt, however long we wait.
+    assert_eq!(rec.attempts_since(env.clock.now()).len(), 1);
     let failed = |a: &Action| matches!(a, Action::SyncFailed { error, .. } if error.contains("bad password"));
     assert_eq!(ev.count(failed), 1);
     assert_eq!(ev.count(|a| is_conn(a, Connectivity::Offline)), 1);
+    // The user fixed the password and refreshes.
     env.connector.probe().clear_failures();
+    h.send(ActorCommand::Sync { new_mail: false });
     ev.wait_for("online", |a| is_conn(a, Connectivity::Online))
         .await;
     h.send(ActorCommand::Shutdown);
