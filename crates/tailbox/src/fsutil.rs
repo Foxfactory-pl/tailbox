@@ -1,4 +1,5 @@
-//! Private, crash-safe file writes shared by the config and the local drafts.
+//! Private, crash-safe file writes shared by the config and the local drafts, and the
+//! single-instance lock.
 
 use std::fs::{DirBuilder, File, Permissions};
 use std::io::{self, Write as _};
@@ -30,9 +31,41 @@ pub fn write_private_atomic(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<
     File::open(dir)?.sync_all()
 }
 
+/// Take an exclusive advisory lock on `path` (created if missing, mode `0600`), without
+/// blocking. `Ok(None)` when another process holds it. The lock lives as long as the returned
+/// file and is released by the kernel when the process ends, however it ends.
+///
+/// # Errors
+/// Any IO failure other than the lock being held.
+pub fn try_lock_exclusive(path: &Path) -> io::Result<Option<File>> {
+    use std::fs::TryLockError;
+    use std::os::unix::fs::OpenOptionsExt as _;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .mode(0o600)
+        .open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => Ok(None),
+        Err(TryLockError::Error(e)) => Err(e),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn second_lock_on_the_same_file_is_refused_until_the_first_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tailbox.lock");
+        let first = try_lock_exclusive(&path).unwrap().expect("first lock");
+        assert!(try_lock_exclusive(&path).unwrap().is_none());
+        drop(first);
+        assert!(try_lock_exclusive(&path).unwrap().is_some());
+    }
 
     #[test]
     fn writes_private_files_in_a_private_dir() {

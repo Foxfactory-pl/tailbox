@@ -60,6 +60,8 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
         }
     };
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    // Held until `run` returns.
+    let mut instance_lock = None;
     let mut ui_effects = None;
     let mut flags = FeatureFlags::default();
     let mut prefs: Arc<dyn PrefsStore> = Arc::new(MemoryPrefs::default());
@@ -75,6 +77,15 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
             return glib::ExitCode::FAILURE;
         };
         let in_memory_secrets = ephemeral.is_some();
+        // Two instances would both run the sync actors and the outbox (double sends) and
+        // overwrite each other's config. Keep the lock for the life of the process.
+        if ephemeral.is_none() {
+            match take_instance_lock(&paths) {
+                Ok(Some(lock)) => instance_lock = Some(lock),
+                Ok(None) => return hand_over_to_running_instance(),
+                Err(e) => eprintln!("tailbox: cannot take the instance lock ({e}); continuing"),
+            }
+        }
         let started = rt
             .handle()
             .block_on(start_live(&paths, clock.clone(), in_memory_secrets));
@@ -244,7 +255,30 @@ pub fn run(options: &Options, started: Instant) -> glib::ExitCode {
     let code = app.run_with_args::<&str>(&[]);
     drop(rt);
     drop(ephemeral);
+    drop(instance_lock);
     code
+}
+
+/// Lock `tailbox.lock` in the runtime directory (the data directory when there is none).
+/// `Ok(None)`: another Tailbox already runs.
+fn take_instance_lock(paths: &Paths) -> std::io::Result<Option<std::fs::File>> {
+    let runtime = glib::user_runtime_dir();
+    let dir = if runtime.is_dir() {
+        runtime
+    } else {
+        crate::fsutil::create_private_dir(&paths.data_dir)?;
+        paths.data_dir.clone()
+    };
+    crate::fsutil::try_lock_exclusive(&dir.join("tailbox.lock"))
+}
+
+/// A Tailbox is already running: ask it (through the unique `GApplication`) to show its window,
+/// and exit without starting a second backend.
+fn hand_over_to_running_instance() -> glib::ExitCode {
+    adw::Application::builder()
+        .application_id(APP_ID)
+        .build()
+        .run_with_args::<&str>(&[])
 }
 
 /// Open config, storage, keyring and HTTP client, then start the live backend (on the
