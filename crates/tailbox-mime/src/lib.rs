@@ -41,7 +41,8 @@ pub use build::{
 };
 pub use error::MimeError;
 pub use parse::{
-    IndexText, index_text, normalize_subject, parse_message, sanitize_filename, summarize,
+    IndexText, index_text, normalize_subject, parse_message, sanitize_filename,
+    strip_untrusted_display, summarize,
 };
 pub use quote::{Block, split_quotes};
 pub use sanitize::{SanitizedHtml, sanitize_html};

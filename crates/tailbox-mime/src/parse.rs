@@ -193,6 +193,42 @@ fn is_bidi_control(c: char) -> bool {
     matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+/// Invisible characters that let a sender disguise text: bidi controls (U+202A-202E,
+/// U+2066-2069, LRM, RLM, ALM), zero-width characters (U+200B-200D, U+2060, BOM) and the soft
+/// hyphen.
+fn is_invisible_format(c: char) -> bool {
+    is_bidi_control(c)
+        || matches!(
+            c,
+            '\u{061c}' | '\u{00ad}' | '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}'
+        )
+}
+
+/// Make text from an untrusted header (subject, display name) safe to show on one line:
+/// control characters and the line/paragraph separators U+2028/2029 become spaces, bidi
+/// overrides and zero-width characters are dropped, the result is trimmed. Without this a
+/// name like `\u{202e}moc.knab@oof` is displayed reversed and `"ceo@bank.com"` tricks are
+/// harder to spot.
+///
+/// ```
+/// use tailbox_mime::strip_untrusted_display;
+/// assert_eq!(strip_untrusted_display("a\u{202e}b\u{200b}c\nd"), "abc d");
+/// ```
+pub fn strip_untrusted_display(s: &str) -> String {
+    s.chars()
+        .filter(|c| !is_invisible_format(*c))
+        .map(|c| {
+            if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
 /// Strip reply/forward prefixes and normalise a subject for thread matching: removes any
 /// number of `Re:`, `Fwd:`, `Fw:`, `Odp:`, `Aw:`, `Sv:`, `Antw:`, `Wg:`, `Tr:`, `Pd:` prefixes (also
 /// `Re[2]:`), collapses whitespace and lowercases.
@@ -279,11 +315,7 @@ fn preview(text: &str) -> String {
 }
 
 fn single_line(s: &str) -> String {
-    s.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect::<String>()
-        .trim()
-        .to_owned()
+    strip_untrusted_display(s)
 }
 
 fn clean_id(raw: &str) -> Option<String> {

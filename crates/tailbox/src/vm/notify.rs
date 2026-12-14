@@ -109,10 +109,7 @@ pub struct NotificationVm {
 
 /// Collapse whitespace and control characters and cut to [`MAX_LINE`] characters.
 fn tidy(s: &str) -> String {
-    let s: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
+    let s = tailbox_mime::strip_untrusted_display(s);
     let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
     if s.chars().count() <= MAX_LINE {
         return s;
