@@ -100,6 +100,24 @@ fn oauth_provider(imap_host: &str) -> Option<OAuthProvider> {
     }
 }
 
+/// The provider an SMTP host belongs to (Microsoft's submission host is not under
+/// `outlook.com`, unlike its IMAP host).
+fn oauth_smtp_provider(smtp_host: &str) -> Option<OAuthProvider> {
+    let host = smtp_host.to_ascii_lowercase();
+    if host == "smtp.office365.com" {
+        Some(OAuthProvider::Microsoft)
+    } else {
+        oauth_provider(&host)
+    }
+}
+
+/// True when both servers belong to `provider`. An `OAuth2` access token is a bearer
+/// credential, so it must never be sent to a host outside the provider.
+#[must_use]
+pub fn oauth_hosts_match(provider: OAuthProvider, imap_host: &str, smtp_host: &str) -> bool {
+    oauth_provider(imap_host) == Some(provider) && oauth_smtp_provider(smtp_host) == Some(provider)
+}
+
 fn auth_kinds(server: &Server, oauth: Option<OAuthProvider>) -> Vec<AuthKind> {
     let mut kinds = Vec::new();
     if let Some(p) = oauth.filter(|_| server.oauth) {
@@ -147,13 +165,12 @@ pub fn parse(xml: &str, email: &str, source_url: &str) -> PortResult<Vec<Discove
         let imaps = servers("incomingServer", "imap");
         let smtps = servers("outgoingServer", "smtp");
         for imap in &imaps {
-            let oauth = oauth_provider(&imap.cfg.host);
-            let auth = auth_kinds(imap, oauth);
-            if auth.is_empty() {
-                continue;
-            }
             for smtp in &smtps {
-                if auth_kinds(smtp, oauth).is_empty() {
+                // OAuth2 is offered only when both hosts belong to the same provider.
+                let oauth = oauth_provider(&imap.cfg.host)
+                    .filter(|p| oauth_smtp_provider(&smtp.cfg.host) == Some(*p));
+                let auth = auth_kinds(imap, oauth);
+                if auth.is_empty() || auth_kinds(smtp, oauth).is_empty() {
                     continue;
                 }
                 let cfg = DiscoveredConfig {
@@ -294,6 +311,25 @@ mod tests {
         assert_eq!(c.provider, None);
         assert_eq!(c.auth, vec![AuthKind::Password]);
         assert_eq!(c.source, DiscoverySource::Autoconfig(URL.to_string()));
+    }
+
+    #[test]
+    fn oauth_needs_both_hosts_of_the_provider() {
+        let xml = "<clientConfig><emailProvider id='x'>
+          <incomingServer type='imap'><hostname>imap.gmail.com</hostname><port>993</port><socketType>SSL</socketType><authentication>OAuth2</authentication></incomingServer>
+          <outgoingServer type='smtp'><hostname>smtp.evil.example</hostname><port>465</port><socketType>SSL</socketType><authentication>OAuth2</authentication></outgoingServer>
+          </emailProvider></clientConfig>";
+        assert!(parse_ok(xml, "me@gmail.com").is_empty());
+        assert!(oauth_hosts_match(
+            OAuthProvider::Microsoft,
+            "outlook.office365.com",
+            "smtp.office365.com"
+        ));
+        assert!(!oauth_hosts_match(
+            OAuthProvider::Google,
+            "imap.gmail.com",
+            "smtp.office365.com"
+        ));
     }
 
     #[test]
