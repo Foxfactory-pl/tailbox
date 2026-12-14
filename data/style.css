@@ -51,6 +51,10 @@
 .account-name { font-weight: 600; font-size: 0.9rem; }
 .account-header .offline { color: @warning_color; }
 
+/* The selection highlight is the cursor: Tailbox moves it itself, so GTK's focus ring would stay
+   on an old row and look like a second selection. */
+list.navigation-sidebar > row:focus-visible { outline: none; }
+
 .navigation-sidebar row.folder-row { min-height: 36px; border-radius: 8px; }
 .navigation-sidebar row.folder-row label.folder-title { margin-left: 2px; }
 
