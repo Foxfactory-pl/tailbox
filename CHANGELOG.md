@@ -37,10 +37,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- Faster initial indexing: the text parts of a batch are fetched with one `BODYSTRUCTURE` command plus one fetch per message structure instead of two round trips per message, and batches are 50 messages instead of 200. The sidebar's "Indexing N / M" now moves after every message (and only that label is redrawn); after a restart it can step back by up to 50.
 - The sanitized WebKit HTML view is part of every build (the `webkit` cargo feature is gone); it still stays off until **Rich HTML view** is turned on. Building needs `libwebkitgtk-6.0-dev`, and the `.deb` depends on `libwebkitgtk-6.0-4`.
 
 ### Fixed
 
+- A stray accent outline around the selected row of the sidebar (same cause as in the message list).
 - A stray orange outline around a message row that was not the selected one (GTK's keyboard focus ring staying behind while Tailbox moved the selection) is gone.
 - After a restart (or a reinstall), message lists showed only the mail that arrived since the last run, although the sidebar counted everything: lists now load their first page from the local cache when shown and the next pages as you scroll, and a sync can no longer mark a list complete.
 - Icons no longer turn into the broken-image placeholder when the desktop icon theme lacks them or is not installed: the welcome page shows the Tailbox logo, and the Adwaita symbolic icons the UI uses (beyond those GTK ships) are bundled in the GResource. The "Account Added" page uses `object-select-symbolic`; `emblem-ok-symbolic` is not part of Adwaita.

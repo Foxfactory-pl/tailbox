@@ -11,7 +11,9 @@ use tailbox_core::{
 const FINISHED: u32 = 1;
 
 impl SyncEngine {
-    /// One batch of the initial full index (see the module docs for the algorithm).
+    /// One batch of the initial full index (see the module docs for the algorithm). Emits an
+    /// [`Action::IndexProgress`] for every message of the batch; the documents and the
+    /// checkpoint are written once, after the last one.
     ///
     /// Returns [`IndexStep::Paused`] without any IMAP command while the pause gate is closed
     /// and work remains, [`IndexStep::Indexed`] after a batch, and [`IndexStep::Done`] once
