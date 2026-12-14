@@ -26,9 +26,24 @@ use tailbox_core::{
 /// Connect timeout configured on the lettre transport (lettre applies it to connecting only).
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// Upper bound for one whole send (connect, TLS, auth, data), since lettre's async transport
-/// has no read timeout of its own and a stalled server would otherwise hang forever.
+/// Base budget for one whole send (connect, TLS, auth, data), since lettre's async transport
+/// has no read timeout of its own and a stalled server would otherwise hang forever. A send
+/// gets more time for a large message, see [`send_budget`].
 const SEND_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// Upload rate the send budget assumes (50 KB/s, a slow home uplink).
+const ASSUMED_UPLOAD_BYTES_PER_SEC: u64 = 50_000;
+
+/// Longest a single send may take, however large the message.
+const MAX_SEND_BUDGET: Duration = Duration::from_mins(30);
+
+/// Time allowed for sending `len` bytes: [`SEND_TIMEOUT`] plus the time the data needs at
+/// [`ASSUMED_UPLOAD_BYTES_PER_SEC`], capped at [`MAX_SEND_BUDGET`]. A fixed budget made big
+/// attachments time out and be retried (and possibly delivered twice) forever.
+fn send_budget(len: usize) -> Duration {
+    let ms = u64::try_from(len).unwrap_or(u64::MAX) / (ASSUMED_UPLOAD_BYTES_PER_SEC / 1000);
+    (SEND_TIMEOUT + Duration::from_millis(ms)).min(MAX_SEND_BUDGET)
+}
 
 /// How the connection to the server is secured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -287,8 +302,11 @@ impl SmtpPort for LettreSmtp {
         let lettre_envelope = to_lettre_envelope(envelope)?;
         let creds = self.auth.credentials().await?;
         let transport = build_transport(&self.params(&creds), COMMAND_TIMEOUT, &self.extra_roots)?;
-        let sent =
-            crate::time::timeout(SEND_TIMEOUT, transport.send_raw(&lettre_envelope, raw)).await;
+        let sent = crate::time::timeout(
+            send_budget(raw.len()),
+            transport.send_raw(&lettre_envelope, raw),
+        )
+        .await;
         match sent.ok_or(()) {
             Err(()) => Err(classify(Failure::Timeout, "SMTP send timed out")),
             Ok(Ok(_)) => Ok(()),
@@ -327,6 +345,17 @@ yAYWQAucX8QHQlqPVc9swfR1/mD7DYF0q1vm0AIhAMCHmLz2uoYu3qhboYyoa2zs
 KnXH+nyPoTDrkaihJs93
 -----END CERTIFICATE-----
 ";
+
+    #[test]
+    fn send_budget_grows_with_the_message_and_is_capped() {
+        assert_eq!(send_budget(0), SEND_TIMEOUT);
+        // 25 MB at 50 KB/s needs 500 s on top of the base.
+        assert_eq!(
+            send_budget(25_000_000),
+            SEND_TIMEOUT + Duration::from_secs(500)
+        );
+        assert_eq!(send_budget(usize::MAX), MAX_SEND_BUDGET);
+    }
 
     fn server(security: Security) -> ServerCfg {
         ServerCfg {
