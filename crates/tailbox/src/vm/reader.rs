@@ -325,6 +325,21 @@ mod tests {
         assert_eq!(reader_vm(&s, 0), ReaderVm::Multi(2));
     }
 
+    #[test]
+    fn a_burst_of_selections_renders_one_loading_reader() {
+        // The window skips a render whose reader vm equals the last one, so passing through
+        // messages that are still loading builds no widget tree and sanitizes no HTML.
+        let mut s = snap_with(ParsedMessage::default());
+        let first = {
+            s.app.reader = Reader::Loading(MessageId::new(AccountId::new("b"), "INBOX", 1, 1));
+            reader_vm(&s, 0)
+        };
+        for uid in 2..20 {
+            s.app.reader = Reader::Loading(MessageId::new(AccountId::new("b"), "INBOX", 1, uid));
+            assert_eq!(reader_vm(&s, 0), first);
+        }
+    }
+
     fn message_with(flags: FeatureFlags, parsed: ParsedMessage) -> MessageVm {
         let mut snap = snap_with(parsed);
         snap.app.settings = flags;
