@@ -182,13 +182,13 @@ fn absorb_blank_lines(kinds: &mut [(Kind, &str)]) {
             while i < kinds.len() && kinds[i].0 == Kind::Blank {
                 i += 1;
             }
-            if start > 0 && i < kinds.len() {
-                if let (Kind::Quoted(a), Kind::Quoted(b)) = (kinds[start - 1].0, kinds[i].0) {
-                    if a == b {
-                        for k in &mut kinds[start..i] {
-                            k.0 = Kind::Quoted(a);
-                        }
-                    }
+            if start > 0
+                && i < kinds.len()
+                && let (Kind::Quoted(a), Kind::Quoted(b)) = (kinds[start - 1].0, kinds[i].0)
+                && a == b
+            {
+                for k in &mut kinds[start..i] {
+                    k.0 = Kind::Quoted(a);
                 }
             }
         } else {

@@ -328,8 +328,7 @@ fn clean_id(raw: &str) -> Option<String> {
 }
 
 fn ids(list: Option<mail_parser::TextList<'_>>) -> Vec<String> {
-    list.map(|l| l.iter().filter_map(clean_id).collect())
-        .unwrap_or_default()
+    list.map_or_default(|l| l.iter().filter_map(clean_id).collect())
 }
 
 fn address(name: Option<&str>, email: Option<&str>) -> Option<Address> {
@@ -345,12 +344,11 @@ fn address(name: Option<&str>, email: Option<&str>) -> Option<Address> {
 }
 
 fn addresses(list: Option<AddressList<'_>>) -> Vec<Address> {
-    list.map(|l| {
+    list.map_or_default(|l| {
         l.mailboxes()
             .filter_map(|m| address(m.name(), m.address()))
             .collect()
     })
-    .unwrap_or_default()
 }
 
 /// The first mailbox of the first `From` field (a message with several `From` fields is invalid;

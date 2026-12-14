@@ -630,11 +630,11 @@ impl Window {
             let weak = self.downgrade();
             let id = t.id;
             toast.connect_dismissed(move |_| {
-                if let Some(w) = weak.upgrade() {
-                    if !w.imp().dismissing.get() {
-                        w.imp().toasts.borrow_mut().remove(&id);
-                        w.dispatch(Action::DismissToast(id));
-                    }
+                if let Some(w) = weak.upgrade()
+                    && !w.imp().dismissing.get()
+                {
+                    w.imp().toasts.borrow_mut().remove(&id);
+                    w.dispatch(Action::DismissToast(id));
                 }
             });
             imp.toast_overlay.add_toast(toast.clone());

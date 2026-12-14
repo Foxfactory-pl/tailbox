@@ -63,7 +63,7 @@ impl Events {
     pub(crate) async fn wait_for(&mut self, what: &str, pred: impl Fn(&Action) -> bool) -> Action {
         let rx = self.rx.clone();
         let seen = &mut self.seen;
-        let found = timeout(Duration::from_secs(3 * 3600), async {
+        let found = timeout(Duration::from_hours(3), async {
             while let Ok(a) = rx.recv().await {
                 seen.push(a.clone());
                 if pred(&a) {

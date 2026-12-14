@@ -217,7 +217,7 @@ pub fn cache_at(index: u32) -> u64 {
 
 /// Label of a cache size ("500 MB", "1 GB").
 pub fn cache_label(mb: u64) -> String {
-    if mb >= 1000 && mb % 1000 == 0 {
+    if mb >= 1000 && mb.is_multiple_of(1000) {
         format!("{} GB", mb / 1000)
     } else {
         format!("{mb} MB")

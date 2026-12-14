@@ -52,13 +52,13 @@ impl Watched {
     }
 
     fn watch<T>(&self, r: PortResult<T>) -> PortResult<T> {
-        if let Err(e) = &r {
-            if needs_reconnect(e) {
-                self.fault
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .get_or_insert_with(|| e.clone());
-            }
+        if let Err(e) = &r
+            && needs_reconnect(e)
+        {
+            self.fault
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get_or_insert_with(|| e.clone());
         }
         r
     }

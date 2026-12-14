@@ -72,8 +72,7 @@ impl BrowserLauncher for ScriptedBrowser {
             parsed
                 .query_pairs()
                 .find(|(k, _)| k == n)
-                .map(|(_, v)| v.into_owned())
-                .unwrap_or_default()
+                .map_or_default(|(_, v)| v.into_owned())
         };
         let redirect = url::Url::parse(&get("redirect_uri")).unwrap();
         let query = match self.answer {

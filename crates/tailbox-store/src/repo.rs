@@ -416,7 +416,7 @@ mod tests {
             date: Timestamp(date),
             flags: Flags::EMPTY,
             preview: "Cześć".into(),
-            has_attachments: uid % 2 == 0,
+            has_attachments: uid.is_multiple_of(2),
             size: 1000 + uid,
             thread_key: format!("t{uid}"),
         }

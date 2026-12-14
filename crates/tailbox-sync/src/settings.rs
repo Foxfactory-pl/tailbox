@@ -50,11 +50,11 @@ impl Default for SyncSettings {
             initial_headers: 200,
             header_batch: 500,
             flag_chunk: 1000,
-            idle_reissue: Duration::from_secs(25 * 60),
+            idle_reissue: Duration::from_mins(25),
             reconnect_base: Duration::from_secs(1),
-            reconnect_max: Duration::from_secs(5 * 60),
+            reconnect_max: Duration::from_mins(5),
             retry_base: Duration::from_secs(2),
-            retry_max: Duration::from_secs(5 * 60),
+            retry_max: Duration::from_mins(5),
             max_transient_attempts: 8,
             op_release_grace: Duration::from_secs(10),
         }
@@ -70,6 +70,6 @@ mod tests {
         let s = SyncSettings::default();
         assert!(!s.index_trash && !s.index_spam && s.idle);
         assert_eq!(s.index_batch, 50);
-        assert_eq!(s.idle_reissue, Duration::from_secs(1500));
+        assert_eq!(s.idle_reissue, Duration::from_mins(25));
     }
 }

@@ -357,14 +357,15 @@ fn select_messages(
 
 fn load_more(state: &mut AppState, fx: &mut Vec<Effect>) {
     let view = state.selection.view.clone();
-    if let Some(list) = state.lists.get_mut(&view) {
-        if !list.loading && !list.end_reached {
-            list.loading = true;
-            fx.push(Effect::LoadMore {
-                view,
-                before: list.items.last().map(|m| m.date),
-            });
-        }
+    if let Some(list) = state.lists.get_mut(&view)
+        && !list.loading
+        && !list.end_reached
+    {
+        list.loading = true;
+        fx.push(Effect::LoadMore {
+            view,
+            before: list.items.last().map(|m| m.date),
+        });
     }
 }
 

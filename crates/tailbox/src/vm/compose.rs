@@ -341,8 +341,7 @@ pub enum AddAttachment {
 pub fn guess_mime(name: &str) -> &'static str {
     let ext = name
         .rsplit_once('.')
-        .map(|(_, e)| e.to_ascii_lowercase())
-        .unwrap_or_default();
+        .map_or_default(|(_, e)| e.to_ascii_lowercase());
     match ext.as_str() {
         "txt" | "log" => "text/plain",
         "md" => "text/markdown",
@@ -637,16 +636,13 @@ impl ComposeModel {
     }
 
     fn own_address(&self) -> Address {
-        self.accounts
-            .get(self.from)
-            .map(|a| {
-                if a.display_name.is_empty() {
-                    Address::new(a.email.clone())
-                } else {
-                    Address::named(a.display_name.clone(), a.email.clone())
-                }
-            })
-            .unwrap_or_default()
+        self.accounts.get(self.from).map_or_default(|a| {
+            if a.display_name.is_empty() {
+                Address::new(a.email.clone())
+            } else {
+                Address::named(a.display_name.clone(), a.email.clone())
+            }
+        })
     }
 
     // ---- reading ----

@@ -139,10 +139,10 @@ impl AuthProvider for OAuth2Auth {
         let mut pending = self.pending.lock().await;
         self.flush_pending(&mut pending).await;
         let now = self.clock.now();
-        if let Some(t) = cached.as_ref() {
-            if now.0 < t.expires_at.0.saturating_sub(REFRESH_MARGIN_MS) {
-                return Ok(self.credentials_from(&t.token));
-            }
+        if let Some(t) = cached.as_ref()
+            && now.0 < t.expires_at.0.saturating_sub(REFRESH_MARGIN_MS)
+        {
+            return Ok(self.credentials_from(&t.token));
         }
         let refresh_token = match pending.clone() {
             Some(t) => t,

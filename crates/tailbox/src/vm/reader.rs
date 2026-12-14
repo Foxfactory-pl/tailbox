@@ -138,9 +138,7 @@ fn message(snap: &Snapshot, id: &MessageId, p: &ParsedMessage, utc_offset: i32) 
         },
         from_name,
         account_color: acc_idx.map_or(0, account_color_index),
-        account_name: acc_idx
-            .map(|i| snap.app.accounts[i].display_name.clone())
-            .unwrap_or_default(),
+        account_name: acc_idx.map_or_default(|i| snap.app.accounts[i].display_name.clone()),
         to: if p.to.is_empty() {
             String::new()
         } else {
@@ -151,7 +149,7 @@ fn message(snap: &Snapshot, id: &MessageId, p: &ParsedMessage, utc_offset: i32) 
         } else {
             format!("Cc: {}", names(&p.cc))
         },
-        date: p.date.map(|d| full_date(d, utc_offset)).unwrap_or_default(),
+        date: p.date.map_or_default(|d| full_date(d, utc_offset)),
         blocks: blocks(&p.text),
         attachments: p
             .attachments

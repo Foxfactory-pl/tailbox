@@ -137,10 +137,11 @@ impl BodyCacheDir {
                     .ok()
                     .and_then(|m| m.elapsed().ok())
                     .is_some_and(|age| age >= min_age);
-                if old_enough && !known.contains(&name) {
-                    if let Err(e) = remove_file_if_exists(&entry.path()) {
-                        tracing::warn!(file = %name, error = %e, "cannot remove orphan body file");
-                    }
+                if old_enough
+                    && !known.contains(&name)
+                    && let Err(e) = remove_file_if_exists(&entry.path())
+                {
+                    tracing::warn!(file = %name, error = %e, "cannot remove orphan body file");
                 }
             }
         }

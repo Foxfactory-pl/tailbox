@@ -100,7 +100,7 @@ use watch::Watched;
 
 /// How often an account without IDLE (setting off, or server without the extension) is
 /// polled with a full `sync_all(true)`: 5 minutes after the last full sync.
-pub const POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+pub const POLL_INTERVAL: Duration = Duration::from_mins(5);
 
 /// A request to an [`AccountActor`]. Send it with [`ActorHandle::send`].
 #[derive(Debug, Clone, PartialEq, Eq)]

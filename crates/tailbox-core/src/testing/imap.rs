@@ -292,8 +292,7 @@ impl FakeImap {
         lock(&self.state)
             .folders
             .get(path)
-            .map(|f| f.msgs.keys().copied().collect())
-            .unwrap_or_default()
+            .map_or_default(|f| f.msgs.keys().copied().collect())
     }
 
     /// Current flags of a message.

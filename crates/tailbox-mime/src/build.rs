@@ -533,10 +533,10 @@ pub fn reply_draft(
     } else {
         original.references.clone()
     };
-    if let Some(id) = &original.message_id {
-        if !references.contains(id) {
-            references.push(id.clone());
-        }
+    if let Some(id) = &original.message_id
+        && !references.contains(id)
+    {
+        references.push(id.clone());
     }
     if references.len() > MAX_REFERENCES {
         let tail = references.split_off(references.len() - (MAX_REFERENCES - 1));

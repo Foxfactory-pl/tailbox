@@ -407,11 +407,7 @@ impl SyncEngine {
 fn make_doc(row: &MessageSummary, text: &tailbox_mime::IndexText) -> IndexDoc {
     IndexDoc {
         id: row.id.clone(),
-        from: row
-            .from
-            .as_ref()
-            .map(ToString::to_string)
-            .unwrap_or_default(),
+        from: row.from.as_ref().map_or_default(ToString::to_string),
         to: row
             .to
             .iter()
