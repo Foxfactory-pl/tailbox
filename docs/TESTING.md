@@ -123,6 +123,12 @@ The pattern is `COVERAGE_EXCLUDE` in `xtask/src/main.rs`. Adding to this list ne
 - The WebKit HTML view is always compiled, so building and testing locally needs `sudo apt install libwebkitgtk-6.0-dev`.
 - Packaging checks: `cargo xtask package-check` (metainfo vs workspace version, `appstreamcli validate --no-net`, `desktop-file-validate`; needs `sudo apt install appstream desktop-file-utils`). The install tests on clean Ubuntu images are manual Docker runs, see [PACKAGING.md](PACKAGING.md).
 
+## Keyboard navigation
+
+- `tailbox-sync` runtime tests (paused time) cover the `FetchBody` debounce: a burst fetches only the last id, a lone request goes out after the delay, requests further apart than the window both go out, unrelated effects do not extend the window.
+- `vm::reveal` tests cover coalescing to the latest target and dropping targets that left the list; `vm::reader` checks that consecutive `Loading` readers compare equal (no re-render).
+- The scroll glue in `window.rs` is excluded from coverage; verify it by running `tailbox --demo` and holding `Down` / `Up` past the bottom and top of the list.
+
 ## M6 additions
 
 - `vm::search` tests drive the `Debouncer` with plain timestamps (no timers) and build snapshots

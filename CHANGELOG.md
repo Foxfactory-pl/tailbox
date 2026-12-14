@@ -42,6 +42,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Holding `Up` / `Down` (or `j` / `k`) in the message list no longer pegs the CPU: the selection moves at once, but a message body is fetched only after the selection has rested for 120 ms, so just the message you stop on is loaded.
+- The selected row stays on screen when moving through the list with the keyboard: scrolling now waits until the list has been laid out instead of stopping one row short (also after archiving or deleting a message).
 - A stray accent outline around the selected row of the sidebar (same cause as in the message list).
 - A stray orange outline around a message row that was not the selected one (GTK's keyboard focus ring staying behind while Tailbox moved the selection) is gone.
 - After a restart (or a reinstall), message lists showed only the mail that arrived since the last run, although the sidebar counted everything: lists now load their first page from the local cache when shown and the next pages as you scroll, and a sync can no longer mark a list complete.

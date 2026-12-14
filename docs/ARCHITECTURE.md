@@ -323,6 +323,12 @@ with `sent_copy` set to the raw message: a transient or offline `APPEND` failure
 with the usual backoff (own retry state, virtual time in tests), also after a restart, and never
 sends the mail again. A permanent failure, no Sent folder or no session drops the item.
 
+**Body fetch debounce.** Selecting a message is immediate (the reducer sets `Reader::Loading` and
+emits `FetchBody`), but the runtime holds a `FetchBody` for `BODY_FETCH_DEBOUNCE` (120 ms) and
+replaces it when a newer one arrives, so holding an arrow key fetches and parses only the message
+the selection rests on. The wait uses `tailbox_sync::time::Deadline` (virtual time in tests). While
+the reader is `Loading` the window re-renders nothing in the reader (the view-model compares equal).
+
 **Known limits.** With
 IDLE on, folders other than INBOX sync only on reconnect or an explicit `Sync`. The first sync
 after connecting runs before body fetches are served.
@@ -351,7 +357,7 @@ needed: the M1 query API already covers every filter.
 state is not `Idle`: rows in rank order with `subject_markup` / `preview_markup` (Pango markup,
 matches in a translucent marker; text is escaped), account stripes when there are several accounts,
 the `No Results` / `Search Failed` pages. `vm::search::visible_items` is the single answer to "which
-messages does the list show", used by arrow-key navigation, action targets and "next after removal",
+messages does the list show", used by arrow-key navigation (the row is then scrolled into view by `vm::reveal::Reveal`, which coalesces requests; the window scrolls from an idle callback and again after the next paint, because `ListView::scroll_to` right after a splice works from the old layout and stops one row short), action targets and "next after removal",
 so those work on search results too. The window feeds search rows to `ListMotion::show_static` (no
 leave/insert animation while typing); picking a folder closes search.
 
